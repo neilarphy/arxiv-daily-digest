@@ -1,5 +1,3 @@
-"""Офлайн-оценка отбора на gold-наборе: данные, кэш эмбеддингов, подбор и проверка."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -15,8 +13,6 @@ from digest.preprocess import prepare
 
 @dataclass
 class GoldSet:
-    """Пул дней gold-набора и метки разметчиков (случайная выборка и пулинг)."""
-
     pool: pd.DataFrame
     labels: pd.DataFrame
     profiles: dict[str, Path] = field(default_factory=dict)
@@ -27,7 +23,6 @@ class GoldSet:
 
 
 def load_labels(gold_dir: Path) -> pd.DataFrame:
-    """gold_<annotator>.csv – метки случайной выборки, pool_<annotator>.csv – метки пулинга."""
     frames = []
     for prefix, in_sample in (("gold", True), ("pool", False)):
         for path in sorted(Path(gold_dir).glob(f"{prefix}_*.csv")):
@@ -40,7 +35,6 @@ def load_labels(gold_dir: Path) -> pd.DataFrame:
 
 
 def load_gold(gold_dir: Path, meta_path: Path, profiles_dir: Path, clean: bool = True) -> GoldSet:
-    """Пул – все статьи дней выборки (вместе с cross-list), как ранжирует продакшен."""
     sample = pd.read_csv(Path(gold_dir) / "gold_sample.csv", dtype={"id": str})
     papers = prepare(pd.read_parquet(meta_path), clean)
     pool = papers[papers["day"].isin(sample["day"].unique())].reset_index(drop=True)
@@ -54,7 +48,6 @@ def load_gold(gold_dir: Path, meta_path: Path, profiles_dir: Path, clean: bool =
 
 
 def embed_papers(papers: pd.DataFrame, embedder: Embedder, cache: Path | None = None) -> np.ndarray:
-    """Нормированные эмбеддинги статей; кэш по id в .npz, досчитываются только новые."""
     vectors: dict[str, np.ndarray] = {}
     if cache is not None and Path(cache).exists():
         with np.load(cache) as stored:
@@ -71,7 +64,6 @@ def embed_papers(papers: pd.DataFrame, embedder: Embedder, cache: Path | None = 
 
 
 def with_labels(pool: pd.DataFrame, labels: pd.DataFrame, annotator: str) -> pd.DataFrame:
-    """Пул с метками одного разметчика: неразмеченные – 0, in_sample – статья из выборки."""
     own = labels[labels["annotator"] == annotator].drop_duplicates("id")
     frame = pool.merge(own[["id", "label", "in_sample"]], on="id", how="left")
     frame["labeled"] = frame["label"].notna()
@@ -81,7 +73,6 @@ def with_labels(pool: pd.DataFrame, labels: pd.DataFrame, annotator: str) -> pd.
 
 
 def unlabeled_top(frame: pd.DataFrame, scores: list[str], depth: int = 10) -> pd.DataFrame:
-    """Статьи из top-depth каждого метода за каждый день, у которых нет метки (для пулинга)."""
     picked = set()
     for _, part in frame.groupby("day"):
         for score in scores:
@@ -91,15 +82,12 @@ def unlabeled_top(frame: pd.DataFrame, scores: list[str], depth: int = 10) -> pd
 
 
 def per_day_table(frame: pd.DataFrame, scores: dict[str, str], lenient: bool = False):
-    """Метрики каждого метода по каждому дню: индекс (метод, день)."""
     return pd.concat({name: evaluate_days(frame, col, lenient) for name, col in scores.items()})[
         METRICS
     ]
 
 
 def choose(table: pd.DataFrame, day: str, speed: dict[str, float] | None = None) -> str:
-    """Лучший метод на одном дне: Recall@50, затем NDCG@5, затем меньший средний ранг
-    релевантных статей выборки, затем более быстрая модель."""
     day_rows = table.xs(day, level=1).copy()
     day_rows["скорость"] = [(speed or {}).get(name, 0.0) for name in day_rows.index]
     ranked = day_rows.sort_values(
@@ -111,7 +99,6 @@ def choose(table: pd.DataFrame, day: str, speed: dict[str, float] | None = None)
 
 
 def cross_day(table: pd.DataFrame, speed: dict[str, float] | None = None) -> pd.DataFrame:
-    """Выбор на одном дне и проверка на другом, затем наоборот."""
     days = sorted(table.index.get_level_values(1).unique())
     rows = []
     for fit_day in days:

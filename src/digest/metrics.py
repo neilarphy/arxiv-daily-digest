@@ -1,9 +1,3 @@
-"""Офлайн-метрики отбора на пуле дня с пулингом (2.3, этап 2).
-
-Неразмеченные статьи пула считаются нерелевантными. Precision@5, NDCG@5 и HitRate@5 точны, если
-размечены top-10 сравниваемых методов. Recall@50 и средний ранг считаются только по статьям
-случайной выборки (in_sample): это несмещенные оценки для всего пула дня."""
-
 from __future__ import annotations
 
 import numpy as np
@@ -16,20 +10,17 @@ METRICS = ["Recall@50", "Precision@5", "NDCG@5", "HitRate@5", "ранг реле
 
 
 def rank_day(scores: np.ndarray, seed: int = 0) -> np.ndarray:
-    """Порядок статей по убыванию скора; ничьи разбиваются случайно, но воспроизводимо."""
     scores = np.asarray(scores, dtype=float)
     tiebreak = np.random.default_rng(seed).random(len(scores))
     return np.lexsort((tiebreak, -scores))
 
 
 def relevance(labels: np.ndarray, lenient: bool = False) -> np.ndarray:
-    """1 – релевантна; «не уверен» (-1) – релевантна только в мягком варианте."""
     labels = np.asarray(labels)
     return ((labels == 1) | (lenient & (labels == -1))).astype(float)
 
 
 def day_metrics(rel: np.ndarray, in_sample: np.ndarray) -> dict[str, float]:
-    """rel и in_sample упорядочены по скору."""
     rel = np.asarray(rel, dtype=float)
     rel_sample = rel * np.asarray(in_sample, dtype=bool)
     top = rel[:K]
@@ -48,7 +39,6 @@ def day_metrics(rel: np.ndarray, in_sample: np.ndarray) -> dict[str, float]:
 def evaluate_days(
     frame: pd.DataFrame, score: str, lenient: bool = False, seed: int = 0
 ) -> pd.DataFrame:
-    """Метрики по каждому дню. В frame нужны колонки day, label, in_sample и скор."""
     rows = {}
     for day, part in frame.groupby("day"):
         order = rank_day(part[score].to_numpy(), seed)
@@ -58,12 +48,10 @@ def evaluate_days(
 
 
 def evaluate(frame: pd.DataFrame, score: str, lenient: bool = False, seed: int = 0) -> dict:
-    """Среднее метрик по дням."""
     return evaluate_days(frame, score, lenient, seed).mean().to_dict()
 
 
 def evaluate_random(frame: pd.DataFrame, lenient: bool = False, n_seeds: int = 200) -> dict:
-    """Нижняя граница: случайный порядок, усредненный по seed."""
     constant = frame.assign(_random=0.0)
     runs = [evaluate(constant, "_random", lenient, seed=s) for s in range(n_seeds)]
     return pd.DataFrame(runs).mean().to_dict()
@@ -77,7 +65,6 @@ def bootstrap(
     level: float = 0.9,
     seed: int = 0,
 ) -> pd.DataFrame:
-    """Перцентильные интервалы: статьи ресэмплируются с возвращением внутри каждого дня."""
     rng = np.random.default_rng(seed)
     days = [part for _, part in frame.groupby("day")]
     draws = []

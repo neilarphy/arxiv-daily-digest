@@ -31,7 +31,7 @@ def test_recall_counts_only_sample_articles():
     m = day_metrics(rel, in_sample)
     assert m["Recall@50"] == pytest.approx(0.5)
     assert m["ранг релевантных"] == pytest.approx((1 + 56) / 2 / 60)
-    rel[3] = 1  # релевантная из пулинга не влияет на полноту
+    rel[3] = 1
     assert day_metrics(rel, in_sample)["Recall@50"] == pytest.approx(0.5)
 
 

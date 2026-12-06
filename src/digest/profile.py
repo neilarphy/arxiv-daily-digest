@@ -1,5 +1,3 @@
-"""Профиль интересов пользователя (БТ-1): описание, ключевые слова и любимые статьи."""
-
 from __future__ import annotations
 
 import json
@@ -15,7 +13,6 @@ class Profile:
     description: str
     keywords: tuple[str, ...]
     favorites: tuple[str, ...]
-    """Тексты любимых статей: заголовок и аннотация."""
 
     @classmethod
     def load(cls, path: Path) -> Profile:

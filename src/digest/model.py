@@ -1,5 +1,3 @@
-"""MVP отбора: косинус между эмбеддингом статьи и профилем, порог и место широкого отбора."""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -18,8 +16,6 @@ class Embedder(Protocol):
 
 
 class FastEmbedder:
-    """Готовая модель эмбеддингов из fastembed (ONNX на CPU), загружается при первом вызове."""
-
     def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5", batch_size: int = 16) -> None:
         self.name = model_name
         self.batch_size = batch_size
@@ -40,13 +36,6 @@ def normalize(vectors: np.ndarray) -> np.ndarray:
 
 
 class EmbeddingRanker:
-    """Скор статьи – косинус с профилем.
-
-    aggregation="weighted": вектор профиля = (1 - w) * описание + w * среднее любимых статей,
-    w = favorite_weight; без описания – среднее любимых. aggregation="max": максимум косинуса по
-    любимым статьям и описанию (вариант из EDA, оставлен для сравнения).
-    hybrid=True: сначала число ключевых слов, при равенстве – косинус (косинус < 1)."""
-
     def __init__(
         self,
         embedder: Embedder,
@@ -70,7 +59,6 @@ class EmbeddingRanker:
         return f"{model}, {profile}" + (", гибрид" if self.hybrid else "")
 
     def fit(self, profile: Profile) -> EmbeddingRanker:
-        """Строит вектор профиля; обучения нет – только агрегация готовых эмбеддингов."""
         favorites = normalize(self.embedder.embed(profile.favorites)) if profile.favorites else None
         description = (
             normalize(self.embedder.embed([profile.description]))[0]
@@ -93,7 +81,6 @@ class EmbeddingRanker:
         return self
 
     def score_vectors(self, vectors: np.ndarray, texts: Sequence[str] | None = None) -> np.ndarray:
-        """Скор по готовым нормированным эмбеддингам статей (их удобно кэшировать)."""
         if self.queries is None:
             raise RuntimeError("сначала fit(profile)")
         cosine = (vectors @ self.queries.T).max(axis=1)
@@ -113,7 +100,6 @@ class EmbeddingRanker:
         beta: float = 0.5,
         gamma: float = 0.1,
     ) -> EmbeddingRanker:
-        """Rocchio: профиль сдвигается к сохраненным статьям и немного от пропущенных."""
         if self.queries is None or self.queries.shape[0] != 1:
             raise RuntimeError("обновление поддерживается только для взвешенного профиля после fit")
         vector = self.queries[0].copy()
@@ -126,7 +112,6 @@ class EmbeddingRanker:
 
 
 def day_threshold(scores: np.ndarray, percentile: float, floor: float) -> float:
-    """Порог дня: перцентиль скоров дня, но не ниже абсолютной границы по косинусу."""
     return max(float(np.quantile(scores, percentile)), floor)
 
 
@@ -138,11 +123,6 @@ def select_digest(
     explore_depth: int = 50,
     seed: int = 0,
 ) -> list[int]:
-    """Индексы статей дайджеста.
-
-    Основные места – top по скору выше порога (k - 1 при широком отборе); если ни одна статья
-    не прошла порог, дайджест пустой. Место широкого отбора – случайная статья из top-explore_depth,
-    но не из top-k."""
     order = np.argsort(-np.asarray(scores), kind="stable")
     main_slots = k - 1 if explore else k
     main = [int(i) for i in order if scores[i] >= threshold][:main_slots]

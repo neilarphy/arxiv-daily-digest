@@ -1,5 +1,3 @@
-"""Бейзлайн отбора: число ключевых слов пользователя в заголовке и аннотации."""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -10,10 +8,6 @@ from digest.profile import Profile
 
 
 class KeywordRanker:
-    """Скор статьи – сколько разных ключевых слов профиля встречается в тексте (без регистра).
-
-    Ничьи при ранжировании разбиваются случайно (см. digest.metrics.rank_day)."""
-
     name = "ключевые слова"
 
     def __init__(self, keywords: Sequence[str]) -> None:

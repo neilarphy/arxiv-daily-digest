@@ -11,8 +11,6 @@ VOCAB = ["recommend", "retrieval", "vision", "robot", "graph"]
 
 
 class BagOfWords:
-    """Фейковый эмбеддер: счетчики слов из маленького словаря."""
-
     name = "fake/bow"
 
     def __init__(self) -> None:
