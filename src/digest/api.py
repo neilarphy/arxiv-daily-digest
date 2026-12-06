@@ -1,5 +1,5 @@
 import threading
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import date
 from typing import Annotated, Literal
@@ -166,12 +166,6 @@ def create_app(
 
     app = FastAPI(title="arxiv-daily-digest", version=settings.config_version, lifespan=lifespan)
 
-    def db() -> Iterator[Session]:
-        with sessions() as session:
-            yield session
-
-    DB = Annotated[Session, Depends(db)]
-
     def admin(x_admin_token: Annotated[str, Header()] = "") -> None:
         if settings.admin_token and x_admin_token != settings.admin_token:
             raise HTTPException(403, "нужен X-Admin-Token")
@@ -188,81 +182,96 @@ def create_app(
         return JSONResponse(status_code=404, content={"detail": f"не найдено: {exc}"})
 
     @app.get("/health", response_model=HealthOut)
-    def health(session: DB) -> HealthOut:
-        session.execute(text("select 1"))
-        batch = service.latest_batch(session)
-        papers = session.scalar(select(func.count(Paper.id)).where(Paper.batch == batch))
-        return HealthOut(
-            status="ok",
-            batch=batch,
-            papers=papers or 0,
-            model=settings.embedding_model,
-            config_version=settings.config_version,
-        )
+    def health() -> HealthOut:
+        with sessions() as session:
+            session.execute(text("select 1"))
+            batch = service.latest_batch(session)
+            papers = session.scalar(select(func.count(Paper.id)).where(Paper.batch == batch))
+            return HealthOut(
+                status="ok",
+                batch=batch,
+                papers=papers or 0,
+                model=settings.embedding_model,
+                config_version=settings.config_version,
+            )
 
     @app.post("/users", response_model=UserOut, status_code=201)
-    def create_user(body: UserIn, session: DB) -> UserOut:
+    def create_user(body: UserIn) -> UserOut:
         favorites = favorites_of(body.favorites)
-        try:
-            user = service.onboard(
-                session, embedder, settings, body.id, body.description, body.keywords, favorites
-            )
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
-        return user_out(user)
-
-    @app.get("/users/{user_id}", response_model=UserOut)
-    def read_user(user_id: int, session: DB) -> UserOut:
-        return user_out(service.get_user(session, user_id))
-
-    @app.patch("/users/{user_id}", response_model=UserOut)
-    def update_user(user_id: int, body: UserPatch, session: DB) -> UserOut:
-        user = service.get_user(session, user_id)
-        if body.description is not None or body.keywords is not None or body.favorites is not None:
-            favorites = user.favorites if body.favorites is None else favorites_of(body.favorites)
+        with sessions() as session:
             try:
                 user = service.onboard(
-                    session,
-                    embedder,
-                    settings,
-                    user_id,
-                    user.description if body.description is None else body.description,
-                    user.keywords if body.keywords is None else body.keywords,
-                    favorites,
+                    session, embedder, settings, body.id, body.description, body.keywords, favorites
                 )
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
-        if body.status is not None:
-            user = service.set_status(session, user_id, body.status)
-        return user_out(user)
+            return user_out(user)
+
+    @app.get("/users/{user_id}", response_model=UserOut)
+    def read_user(user_id: int) -> UserOut:
+        with sessions() as session:
+            return user_out(service.get_user(session, user_id))
+
+    @app.patch("/users/{user_id}", response_model=UserOut)
+    def update_user(user_id: int, body: UserPatch) -> UserOut:
+        with sessions() as session:
+            user = service.get_user(session, user_id)
+            if (
+                body.description is not None
+                or body.keywords is not None
+                or body.favorites is not None
+            ):
+                favorites = (
+                    user.favorites if body.favorites is None else favorites_of(body.favorites)
+                )
+                try:
+                    user = service.onboard(
+                        session,
+                        embedder,
+                        settings,
+                        user_id,
+                        user.description if body.description is None else body.description,
+                        user.keywords if body.keywords is None else body.keywords,
+                        favorites,
+                    )
+                except ValueError as exc:
+                    raise HTTPException(422, str(exc)) from exc
+            if body.status is not None:
+                user = service.set_status(session, user_id, body.status)
+            return user_out(user)
 
     @app.delete("/users/{user_id}", status_code=204)
-    def delete_user(user_id: int, session: DB) -> None:
-        service.delete_user(session, user_id)
+    def delete_user(user_id: int) -> None:
+        with sessions() as session:
+            service.delete_user(session, user_id)
 
     @app.get("/users/{user_id}/digest", response_model=DigestOut)
-    def read_digest(user_id: int, session: DB, batch: date | None = None) -> DigestOut:
-        user = service.get_user(session, user_id)
-        batch = batch or service.latest_batch(session)
-        if batch is None:
-            raise service.NotFound("ни одного пакета статей")
-        digest = service.find_digest(session, user_id, batch)
-        if digest is None:
-            digest = service.build_digest(session, cache.get(session, batch), user, settings)
-        return digest_out(digest, settings.public_url)
+    def read_digest(user_id: int, batch: date | None = None) -> DigestOut:
+        with sessions() as session:
+            user = service.get_user(session, user_id)
+            batch = batch or service.latest_batch(session)
+            if batch is None:
+                raise service.NotFound("ни одного пакета статей")
+            digest = service.find_digest(session, user_id, batch)
+            if digest is None:
+                digest = service.build_digest(session, cache.get(session, batch), user, settings)
+            return digest_out(digest, settings.public_url)
 
     @app.post("/reactions", response_model=ReactionOut)
-    def create_reaction(body: ReactionIn, session: DB) -> ReactionOut:
-        reaction = service.react(session, embedder, settings, body.impression_id, body.action)
-        return ReactionOut(impression_id=body.impression_id, action=reaction.action)
+    def create_reaction(body: ReactionIn) -> ReactionOut:
+        with sessions() as session:
+            reaction = service.react(session, embedder, settings, body.impression_id, body.action)
+            return ReactionOut(impression_id=body.impression_id, action=reaction.action)
 
     @app.get("/users/{user_id}/saved", response_model=list[ItemOut])
-    def read_saved(user_id: int, session: DB) -> list[ItemOut]:
-        return [item_out(i, settings.public_url) for i in service.saved(session, user_id)]
+    def read_saved(user_id: int) -> list[ItemOut]:
+        with sessions() as session:
+            return [item_out(i, settings.public_url) for i in service.saved(session, user_id)]
 
     @app.get("/r/{impression_id}")
-    def redirect(impression_id: int, session: DB) -> RedirectResponse:
-        return RedirectResponse(service.click(session, impression_id), status_code=302)
+    def redirect(impression_id: int) -> RedirectResponse:
+        with sessions() as session:
+            return RedirectResponse(service.click(session, impression_id), status_code=302)
 
     @app.post("/admin/reload", dependencies=[Depends(admin)])
     def reload() -> dict[str, str]:

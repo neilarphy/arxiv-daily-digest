@@ -21,17 +21,19 @@ class FastEmbedder:
         model_name: str = "BAAI/bge-small-en-v1.5",
         batch_size: int = 16,
         cache_dir: str | None = None,
+        threads: int | None = None,
     ) -> None:
         self.name = model_name
         self.batch_size = batch_size
         self.cache_dir = cache_dir
+        self.threads = threads
         self._model = None
 
     def embed(self, texts: Sequence[str]) -> np.ndarray:
         if self._model is None:
             from fastembed import TextEmbedding
 
-            self._model = TextEmbedding(self.name, cache_dir=self.cache_dir)
+            self._model = TextEmbedding(self.name, cache_dir=self.cache_dir, threads=self.threads)
         return np.array(list(self._model.embed(list(texts), batch_size=self.batch_size)))
 
 

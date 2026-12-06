@@ -61,7 +61,8 @@ flowchart LR
 - [x] Дизайн-документ: проблема, требования, риски, экономика, метрики
 - [x] EDA arXiv и этапы решения задачи (раздел 2.3 дизайн-документа)
 - [x] Бейзлайн и модель отбора, офлайн-оценка на gold-наборе и закрытых днях; план пилота (раздел 3)
-- [ ] MVP: сбор статей, ранжирование по эмбеддингам, дайджест в Telegram
+- [x] Инференс: сервис отбора (API), ежедневный прогон, Telegram-бот, нагрузочное тестирование (раздел 4)
+- [ ] MVP: пересказы и пилот на пользователях
 - [ ] Пересказы с проверкой соответствия тексту
 - [ ] Обучение ранжирования на реакциях, офлайн-оценка
 - [ ] Пилот на нескольких пользователях
@@ -77,12 +78,17 @@ Python 3.13, arXiv API, модель эмбеддингов для текста,
 
 ```
 docs/                     дизайн-документ
-src/digest/               отбор статей: предобработка, бейзлайн, MVP, метрики, офлайн-оценка
+src/digest/               отбор статей: предобработка, бейзлайн, MVP, метрики, офлайн-оценка;
+                          сервис: api.py, service.py, db.py, jobs.py, bot.py, arxiv.py, config.py
 tests/                    тесты pytest для src/digest
+loadtest/                 нагрузочное тестирование: сценарии locust, прогон, замер пакетной части
+deploy/                   cron и nginx для сервера
+Dockerfile, docker-compose.yml  образ и сервисы: postgres, api, bot, jobs
 scripts/                  сбор данных arXiv и разметка gold-набора
 notebooks/                01 – EDA, 02 – подбор и проверка бейзлайна и MVP
 reports/figures/          графики, сохраняются при выполнении ноутбуков
 reports/selection/        итоговые цифры отбора (results.json)
+reports/load/             результаты нагрузочного тестирования (CSV locust, summary.json, batch.json)
 data/processed/           производные таблицы EDA (сырые выгрузки в data/raw/ не коммитятся)
 data/gold/                gold-набор дней подбора: выборка, пулинг, разметка, профиль интересов
 data/gold/holdout/        закрытый набор 09–10.11: выборка и разметка
@@ -136,6 +142,33 @@ uv run jupyter nbconvert --to notebook --execute --inplace notebooks/02_selectio
 
 Ноутбук 02 кэширует эмбеддинги в `data/raw/embeddings/`. Первый прогон на CPU занимает около часа, повторный – несколько минут. Разметка любого разметчика (`gold_<annotator>.csv`, `pool_<annotator>.csv` и `profile_<annotator>.json`) подхватывается автоматически; если в top-10 какого-то метода есть неразмеченные статьи, ноутбук перечислит их для разметки.
 
+
+### Сервис: API, бот и ежедневный прогон
+
+Настройки читаются из `.env` (пример – `.env.example`). Локально без Docker:
+
+```powershell
+uv sync
+.\scripts\local_postgres.ps1 start             # портативный PostgreSQL на порту 5433
+uv run uvicorn --factory digest.api:create_app  # API, документация на http://localhost:8000/docs
+uv run python -m digest.jobs daily --batch 2026-12-03  # сбор пакета анонса, эмбеддинги, дайджесты
+uv run python -m digest.bot                     # бот, нужен TELEGRAM_TOKEN
+uv run python -m digest.jobs send               # рассылка дайджестов пакета
+```
+
+На сервере: `POSTGRES_PASSWORD=... docker compose up -d --build`, расписание задач – `deploy/crontab`, внешний доступ только к редиректу – `deploy/nginx.conf`.
+
+### Нагрузочное тестирование
+
+```bash
+uv sync --group load
+uv run python -m digest.jobs seed --users 1000      # пакет 28.09 (1 679 статей) и 1 000 пользователей
+uv run python -m digest.jobs build --batch 2026-09-28
+uv run python loadtest/run.py mixed                 # 1, 2 и 4 ядра; 10–400 одновременных пользователей
+uv run python loadtest/run.py onboarding --configs 2x2 --users 1 2 5 10 20 --duration 30s
+uv run python loadtest/batch.py                     # эмбеддинги пакета и сборка дайджестов
+uv run python scripts/load_report.py                # графики и reports/load/summary.json
+```
 
 ## Альтернативы
 

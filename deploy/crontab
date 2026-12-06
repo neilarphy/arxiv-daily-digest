@@ -1,0 +1,4 @@
+CRON_TZ=Europe/Moscow
+15 4 * * 1-5 cd /opt/arxiv-daily-digest && docker compose run --rm jobs python -m digest.jobs daily >> logs/daily.log 2>&1
+0 9 * * 1-5 cd /opt/arxiv-daily-digest && docker compose run --rm jobs python -m digest.jobs send >> logs/send.log 2>&1
+30 3 * * * cd /opt/arxiv-daily-digest && docker compose exec -T postgres pg_dump -U digest digest | gzip > backups/digest-$(date +\%F).sql.gz && find backups -name '*.sql.gz' -mtime +14 -delete

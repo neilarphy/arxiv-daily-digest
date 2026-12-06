@@ -1,0 +1,54 @@
+x-app: &app
+  build: .
+  image: arxiv-daily-digest:latest
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://digest:${POSTGRES_PASSWORD:?}@postgres:5432/digest
+    API_URL: http://api:8000
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:18.4
+    environment:
+      POSTGRES_USER: digest
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: digest
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "digest"]
+      interval: 10s
+      retries: 5
+    restart: unless-stopped
+
+  api:
+    <<: *app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      start_period: 30s
+
+  bot:
+    <<: *app
+    command: ["python", "-m", "digest.bot"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  jobs:
+    <<: *app
+    profiles: ["jobs"]
+    restart: "no"
+    command: ["python", "-m", "digest.jobs", "daily"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:

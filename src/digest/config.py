@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     admin_token: str = ""
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_cache: str | None = None
+    embedding_threads: int | None = None
     categories: tuple[str, ...] = ("cs.LG", "cs.AI")
     favorite_weight: float = 0.25
     percentile: float = 0.95
@@ -29,7 +30,11 @@ class Settings(BaseSettings):
 
 
 def make_embedder(settings: Settings) -> FastEmbedder:
-    return FastEmbedder(settings.embedding_model, cache_dir=settings.embedding_cache)
+    return FastEmbedder(
+        settings.embedding_model,
+        cache_dir=settings.embedding_cache,
+        threads=settings.embedding_threads,
+    )
 
 
 @lru_cache

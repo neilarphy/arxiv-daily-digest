@@ -67,6 +67,17 @@ def daily(settings: Settings, batch: date | None) -> int:
     return 0
 
 
+def build(settings: Settings, batch: date | None) -> int:
+    sessions = make_sessions(make_engine(settings.database_url))
+    with sessions() as session:
+        batch = batch or service.latest_batch(session)
+        started = time.perf_counter()
+        counts = service.build_all(session, service.load_batch(session, batch), settings)
+    report = {"batch": str(batch), **counts, "build_s": round(time.perf_counter() - started, 2)}
+    print(json.dumps(report))
+    return 0
+
+
 async def _send(settings: Settings, batch: date) -> dict[str, int]:
     from digest.bot import make_bot, send_digest
 
@@ -146,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(prog="digest.jobs")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("daily", "send"):
+    for name in ("daily", "send", "build"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--batch", type=date.fromisoformat)
     sub.add_parser("init-db")
@@ -169,6 +180,8 @@ def main(argv: list[str] | None = None) -> int:
         return daily(settings, args.batch)
     if args.command == "send":
         return send(settings, args.batch)
+    if args.command == "build":
+        return build(settings, args.batch)
     return seed(settings, args.batch, args.users, args.meta, args.embeddings, args.profile)
 
 
