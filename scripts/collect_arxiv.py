@@ -18,103 +18,27 @@ import io
 import json
 import re
 import tarfile
-import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import feedparser
-import httpx
 import pandas as pd
 import pymupdf
 import tiktoken
 from bs4 import BeautifulSoup
 
+from digest.arxiv import (
+    API_URL,
+    CATEGORIES,
+    Client,
+    fetch_day,
+    parse_entry,
+    submitted_query,
+)
+
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 PROCESSED = ROOT / "data" / "processed"
-
-API_URL = "https://export.arxiv.org/api/query"
-CATEGORIES = ("cs.LG", "cs.AI")
-PAUSE_S = 3.0
-USER_AGENT = "arxiv-daily-digest-eda (https://github.com/neilarphy/arxiv-daily-digest)"
-
-
-class Client:
-    """HTTP-клиент с паузой между запросами и повтором при временных ошибках."""
-
-    def __init__(self) -> None:
-        self._http = httpx.Client(
-            headers={"User-Agent": USER_AGENT}, timeout=120, follow_redirects=True
-        )
-        self._last = 0.0
-
-    def get(self, url: str, params: dict | None = None, retries: int = 5) -> httpx.Response:
-        for attempt in range(retries):
-            wait = PAUSE_S - (time.monotonic() - self._last)
-            if wait > 0:
-                time.sleep(wait)
-            self._last = time.monotonic()
-            try:
-                response = self._http.get(url, params=params)
-            except httpx.TransportError:
-                if attempt == retries - 1:
-                    raise
-                time.sleep(PAUSE_S * (attempt + 2))
-                continue
-            if response.status_code in (429, 500, 502, 503) and attempt < retries - 1:
-                limited = response.status_code == 429
-                time.sleep(30 * 2**attempt if limited else PAUSE_S * (attempt + 2))
-                continue
-            return response
-        raise RuntimeError("unreachable")
-
-
-def _query(categories: tuple[str, ...], start: datetime, end: datetime) -> str:
-    cats = " OR ".join(f"cat:{c}" for c in categories)
-    span = f"[{start:%Y%m%d%H%M} TO {end:%Y%m%d%H%M}]"
-    return f"({cats}) AND submittedDate:{span}"
-
-
-def _parse_entry(entry: feedparser.FeedParserDict) -> dict:
-    arxiv_id, _, version = entry.id.rsplit("/", 1)[-1].partition("v")
-    return {
-        "id": arxiv_id,
-        "version": int(version or 1),
-        "title": " ".join(entry.title.split()),
-        "abstract": " ".join(entry.summary.split()),
-        "authors": [a.name for a in entry.get("authors", [])],
-        "primary_category": entry.arxiv_primary_category["term"],
-        "categories": [t["term"] for t in entry.get("tags", [])],
-        "published": entry.published,
-        "updated": entry.updated,
-        "comment": entry.get("arxiv_comment"),
-        "journal_ref": entry.get("arxiv_journal_ref"),
-        "doi": entry.get("arxiv_doi"),
-    }
-
-
-def fetch_day(client: Client, day: date, page_size: int = 1000) -> list[dict]:
-    """Все статьи cs.LG/cs.AI, поданные за сутки (UTC), с пагинацией."""
-    start = datetime(day.year, day.month, day.day, tzinfo=UTC)
-    query = _query(CATEGORIES, start, start + timedelta(days=1) - timedelta(minutes=1))
-    rows: list[dict] = []
-    offset = 0
-    while True:
-        params = {
-            "search_query": query,
-            "start": offset,
-            "max_results": page_size,
-            "sortBy": "submittedDate",
-            "sortOrder": "ascending",
-        }
-        feed = feedparser.parse(client.get(API_URL, params).text)
-        total = int(feed.feed.get("opensearch_totalresults", 0))
-        if total and not feed.entries and offset < total:
-            feed = feedparser.parse(client.get(API_URL, params).text)
-        rows.extend(_parse_entry(e) for e in feed.entries)
-        offset += page_size
-        if offset >= total or not feed.entries:
-            return rows
 
 
 def cmd_meta(days: int, last: date | None = None, out: Path = RAW / "arxiv_meta.parquet") -> None:
@@ -163,8 +87,8 @@ def cmd_monthly(first_year: int) -> None:
             end = datetime(nxt.year, nxt.month, 1, tzinfo=UTC) - timedelta(minutes=1)
             row = {"month": key}
             for name, cats in (("cs_lg", ("cs.LG",)), ("cs_ai", ("cs.AI",))):
-                row[name] = _total(client, _query(cats, start, end))
-            row["union"] = _total(client, _query(CATEGORIES, start, end))
+                row[name] = _total(client, submitted_query(cats, start, end))
+            row["union"] = _total(client, submitted_query(CATEGORIES, start, end))
             rows.append(row)
             pd.DataFrame(rows).to_csv(out, index=False, lineterminator="\n")
             print(row)
@@ -273,7 +197,7 @@ def cmd_profile(annotator: str) -> None:
     ids = [re.sub(r"v\d+$", "", i.rstrip("/").rsplit("/", 1)[-1]) for i in profile["favorites"]]
     params = {"id_list": ",".join(ids), "max_results": len(ids)}
     feed = feedparser.parse(Client().get(API_URL, params).text)
-    papers = [_parse_entry(e) for e in feed.entries]
+    papers = [parse_entry(e) for e in feed.entries]
     profile["favorite_papers"] = [
         {k: p[k] for k in ("id", "title", "abstract", "primary_category")} for p in papers
     ]

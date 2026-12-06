@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+import sys
+import time
+from datetime import date
+from pathlib import Path
+
+import httpx
+import numpy as np
+import pandas as pd
+from sqlalchemy import select
+
+from digest import service
+from digest.api import digest_out
+from digest.arxiv import Client, digest_batch, fetch_batch
+from digest.config import Settings, get_settings, make_embedder
+from digest.db import User, make_engine, make_sessions, to_bytes
+from digest.model import EmbeddingRanker, normalize
+from digest.preprocess import prepare
+from digest.profile import Profile
+
+ROOT = Path(__file__).resolve().parents[2]
+SEED_BASE = 10**12
+log = logging.getLogger("digest.jobs")
+
+
+def reload_api(settings: Settings) -> None:
+    try:
+        httpx.post(
+            f"{settings.api_url.rstrip('/')}/admin/reload",
+            headers={"X-Admin-Token": settings.admin_token},
+            timeout=10,
+        ).raise_for_status()
+    except httpx.HTTPError as exc:
+        log.warning("API не перечитал пакет: %s", exc)
+
+
+def daily(settings: Settings, batch: date | None) -> int:
+    batch = batch or digest_batch()
+    sessions = make_sessions(make_engine(settings.database_url))
+    started = time.perf_counter()
+    papers = fetch_batch(Client(), batch, settings.categories)
+    fetched = time.perf_counter()
+    if papers.empty:
+        print(json.dumps({"batch": str(batch), "papers": 0, "error": "пакет пуст"}))
+        return 1
+    with sessions() as session:
+        added = service.ingest(session, make_embedder(settings), papers)
+        embedded = time.perf_counter()
+        counts = service.build_all(session, service.load_batch(session, batch), settings)
+    finished = time.perf_counter()
+    reload_api(settings)
+    report = {
+        "batch": str(batch),
+        "papers": len(papers),
+        "added": added,
+        "fetch_s": round(fetched - started, 1),
+        "embed_s": round(embedded - fetched, 1),
+        "digests_s": round(finished - embedded, 1),
+        **counts,
+    }
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
+async def _send(settings: Settings, batch: date) -> dict[str, int]:
+    from digest.bot import make_bot, send_digest
+
+    sessions = make_sessions(make_engine(settings.database_url))
+    bot = make_bot(settings)
+    counts = {"sent": 0, "failed": 0}
+    try:
+        with sessions() as session:
+            for digest in service.pending_digests(session, batch):
+                try:
+                    payload = digest_out(digest, settings.public_url).model_dump(mode="json")
+                    await send_digest(bot, digest.user_id, payload)
+                except Exception as exc:
+                    counts["failed"] += 1
+                    log.warning("дайджест %s не доставлен: %s", digest.user_id, exc)
+                    continue
+                service.mark_delivered(session, digest)
+                counts["sent"] += 1
+    finally:
+        await bot.session.close()
+    return counts
+
+
+def send(settings: Settings, batch: date | None) -> int:
+    batch = batch or digest_batch()
+    counts = asyncio.run(_send(settings, batch))
+    print(json.dumps({"batch": str(batch), **counts}))
+    return 1 if counts["failed"] else 0
+
+
+def seed(
+    settings: Settings,
+    batch: date,
+    users: int,
+    meta: Path,
+    embeddings: Path,
+    profile_path: Path,
+    noise: float = 0.03,
+) -> int:
+    sessions = make_sessions(make_engine(settings.database_url))
+    papers = prepare(pd.read_parquet(meta))
+    papers = papers[papers["batch"] == batch.isoformat()].reset_index(drop=True)
+    wanted = set(papers["id"])
+    with np.load(embeddings) as stored:
+        known = {
+            pid: vector
+            for pid, vector in zip(stored["ids"], stored["vectors"], strict=True)
+            if pid in wanted
+        }
+    embedder = make_embedder(settings)
+    profile = Profile.load(profile_path)
+    base = EmbeddingRanker(embedder, settings.favorite_weight).fit(profile).queries[0]
+    rng = np.random.default_rng(0)
+    with sessions() as session:
+        added = service.ingest(session, embedder, papers, known)
+        ids = [SEED_BASE + i for i in range(users)]
+        existing = set(session.scalars(select(User.id).where(User.id.in_(ids))))
+        session.add_all(
+            User(
+                id=uid,
+                description=profile.description,
+                keywords=list(profile.keywords),
+                favorites=[],
+                vector=to_bytes(normalize(base + rng.normal(0, noise, base.shape))),
+                status="active",
+            )
+            for uid in ids
+            if uid not in existing
+        )
+        session.commit()
+    reload_api(settings)
+    print(json.dumps({"batch": str(batch), "papers": len(papers), "added": added, "users": users}))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    parser = argparse.ArgumentParser(prog="digest.jobs")
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("daily", "send"):
+        cmd = sub.add_parser(name)
+        cmd.add_argument("--batch", type=date.fromisoformat)
+    sub.add_parser("init-db")
+    seed_cmd = sub.add_parser("seed")
+    seed_cmd.add_argument("--batch", type=date.fromisoformat, default=date(2026, 9, 28))
+    seed_cmd.add_argument("--users", type=int, default=1000)
+    seed_cmd.add_argument("--meta", type=Path, default=ROOT / "data/raw/arxiv_meta.parquet")
+    seed_cmd.add_argument(
+        "--embeddings",
+        type=Path,
+        default=ROOT / "data/raw/embeddings/bge-small-en-v1.5-clean.npz",
+    )
+    seed_cmd.add_argument("--profile", type=Path, default=ROOT / "data/gold/profile_silver.json")
+    args = parser.parse_args(argv)
+    settings = get_settings()
+    if args.command == "init-db":
+        make_sessions(make_engine(settings.database_url))
+        return 0
+    if args.command == "daily":
+        return daily(settings, args.batch)
+    if args.command == "send":
+        return send(settings, args.batch)
+    return seed(settings, args.batch, args.users, args.meta, args.embeddings, args.profile)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

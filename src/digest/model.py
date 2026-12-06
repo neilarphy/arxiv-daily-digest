@@ -16,16 +16,22 @@ class Embedder(Protocol):
 
 
 class FastEmbedder:
-    def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5", batch_size: int = 16) -> None:
+    def __init__(
+        self,
+        model_name: str = "BAAI/bge-small-en-v1.5",
+        batch_size: int = 16,
+        cache_dir: str | None = None,
+    ) -> None:
         self.name = model_name
         self.batch_size = batch_size
+        self.cache_dir = cache_dir
         self._model = None
 
     def embed(self, texts: Sequence[str]) -> np.ndarray:
         if self._model is None:
             from fastembed import TextEmbedding
 
-            self._model = TextEmbedding(self.name)
+            self._model = TextEmbedding(self.name, cache_dir=self.cache_dir)
         return np.array(list(self._model.embed(list(texts), batch_size=self.batch_size)))
 
 
@@ -57,6 +63,12 @@ class EmbeddingRanker:
         model = self.embedder.name.split("/")[-1]
         profile = "max" if self.aggregation == "max" else f"w={self.favorite_weight:g}"
         return f"{model}, {profile}" + (", гибрид" if self.hybrid else "")
+
+    @classmethod
+    def from_vector(cls, embedder: Embedder, vector: np.ndarray) -> EmbeddingRanker:
+        ranker = cls(embedder)
+        ranker.queries = normalize(np.asarray(vector, dtype=float))[None, :]
+        return ranker
 
     def fit(self, profile: Profile) -> EmbeddingRanker:
         favorites = normalize(self.embedder.embed(profile.favorites)) if profile.favorites else None
