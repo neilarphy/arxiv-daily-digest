@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -17,19 +17,20 @@ from digest.db import Digest, Impression, Paper, User, make_engine, make_session
 from digest.model import Embedder
 
 FavoritesFetcher = Callable[[Sequence[str]], list[dict]]
+ArxivId = Annotated[str, StringConstraints(pattern=r"^\d{4}\.\d{4,5}$")]
 
 
 class UserIn(BaseModel):
     id: int
     description: str = ""
     keywords: list[str] = []
-    favorites: list[str] = Field(default=[], max_length=10)
+    favorites: list[ArxivId] = Field(default=[], max_length=10)
 
 
 class UserPatch(BaseModel):
     description: str | None = None
     keywords: list[str] | None = None
-    favorites: list[str] | None = Field(default=None, max_length=10)
+    favorites: list[ArxivId] | None = Field(default=None, max_length=10)
     status: Literal["active", "paused"] | None = None
 
 

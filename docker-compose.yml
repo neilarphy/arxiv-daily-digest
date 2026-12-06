@@ -6,6 +6,11 @@ x-app: &app
     DATABASE_URL: postgresql+psycopg://digest:${POSTGRES_PASSWORD:?}@postgres:5432/digest
     API_URL: http://api:8000
   restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
 
 services:
   postgres:

@@ -28,6 +28,8 @@ def test_onboarding_validation(client):
     assert client.post("/users", json={"id": 1}).status_code == 422
     missing = client.post("/users", json={"id": 1, "favorites": ["2611.99999"]})
     assert missing.status_code == 422 and "2611.99999" in missing.json()["detail"]
+    bad_id = client.post("/users", json={"id": 1, "description": "x", "favorites": ["abc"]})
+    assert bad_id.status_code == 422
     assert client.get("/users/1").status_code == 404
 
 

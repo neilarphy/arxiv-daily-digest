@@ -105,7 +105,9 @@ def main() -> None:
         report["build"][label] = probe(BUILD_PROBE, cpus, args.batch)
         elapsed = round(time.perf_counter() - started)
         print(label, embed, report["build"][label], elapsed, flush=True)
-    OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    OUT.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 if __name__ == "__main__":
