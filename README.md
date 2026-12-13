@@ -2,7 +2,7 @@
 
 **Персональный дайджест arXiv: каждое утро 5 статей, отобранных под тебя, с пересказами в Telegram.**
 
-> Статус: проектирование. Дизайн-документ — в [`docs/`](docs/).
+> Статус: MVP отбора работает локально (API, ежедневный прогон, Telegram-бот); пересказы и пилот – следующие этапы. Дизайн-документ – в [`docs/`](docs/).
 
 ## Проблема
 
@@ -145,14 +145,14 @@ uv run jupyter nbconvert --to notebook --execute --inplace notebooks/02_selectio
 
 ### Сервис: API, бот и ежедневный прогон
 
-Настройки читаются из `.env` (пример – `.env.example`). Локально без Docker:
+Настройки читаются из `.env` (пример – `.env.example`). Для бота создайте его в [@BotFather](https://t.me/BotFather) командой `/newbot` и впишите токен в `TELEGRAM_TOKEN`; если модель уже скачана, укажите ее кэш в `EMBEDDING_CACHE`. Локально без Docker:
 
 ```powershell
 uv sync
 .\scripts\local_postgres.ps1 start             # портативный PostgreSQL на порту 5433
 uv run uvicorn --factory digest.api:create_app  # API, документация на http://localhost:8000/docs
 uv run python -m digest.jobs daily --batch 2026-12-03  # сбор пакета анонса, эмбеддинги, дайджесты
-uv run python -m digest.bot                     # бот, нужен TELEGRAM_TOKEN
+uv run python -m digest.bot                     # бот: /start, /digest, /saved, /pause, /resume, /delete
 uv run python -m digest.jobs send               # рассылка дайджестов пакета
 ```
 
