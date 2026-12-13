@@ -93,6 +93,15 @@ def test_reaction_moves_profile_once(session, embedder, settings):
     assert count(session, Reaction) == 1
 
 
+def test_baseline_reaction_does_not_change_profile(session, embedder, settings):
+    user, data = ready(session, embedder, settings, "baseline", keywords=["vision"])
+    digest = service.build_digest(session, data, user, settings)
+    before = from_bytes(user.vector).copy()
+    service.react(session, embedder, settings, digest.impressions[0].id, "save")
+    assert np.allclose(from_bytes(session.get(User, user.id).vector), before)
+    assert count(session, Reaction) == 1
+
+
 def test_click_saved_and_delete(session, embedder, settings):
     user, data = ready(session, embedder, settings)
     digest = service.build_digest(session, data, user, settings)

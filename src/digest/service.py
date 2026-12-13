@@ -225,13 +225,14 @@ def react(
         impression.reaction.action = action
         session.commit()
         return impression.reaction
-    user = session.get(User, impression.digest.user_id, with_for_update=True)
-    paper = from_bytes(impression.paper.embedding)[None, :]
-    empty = np.empty((0, paper.shape[1]))
-    ranker = EmbeddingRanker.from_vector(embedder, from_bytes(user.vector))
-    saved, skipped = (paper, empty) if action == "save" else (empty, paper)
-    ranker.update(saved, skipped, settings.beta, settings.gamma)
-    user.vector = to_bytes(ranker.queries[0])
+    if impression.digest.variant == "mvp":
+        user = session.get(User, impression.digest.user_id, with_for_update=True)
+        paper = from_bytes(impression.paper.embedding)[None, :]
+        empty = np.empty((0, paper.shape[1]))
+        ranker = EmbeddingRanker.from_vector(embedder, from_bytes(user.vector))
+        saved, skipped = (paper, empty) if action == "save" else (empty, paper)
+        ranker.update(saved, skipped, settings.beta, settings.gamma)
+        user.vector = to_bytes(ranker.queries[0])
     reaction = Reaction(impression=impression, action=action)
     session.add(reaction)
     try:
