@@ -12,13 +12,13 @@ from pathlib import Path
 import httpx
 import numpy as np
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from digest import service
 from digest.api import digest_out
 from digest.arxiv import Client, digest_batch, fetch_batch
 from digest.config import Settings, get_settings, make_embedder
-from digest.db import User, make_engine, make_sessions, to_bytes
+from digest.db import Paper, User, make_engine, make_sessions, to_bytes
 from digest.model import EmbeddingRanker, normalize
 from digest.preprocess import prepare
 from digest.profile import Profile
@@ -86,9 +86,11 @@ async def _send(settings: Settings, batch: date) -> dict[str, int]:
     counts = {"sent": 0, "failed": 0}
     try:
         with sessions() as session:
+            papers = session.scalar(select(func.count(Paper.id)).where(Paper.batch == batch)) or 0
             for digest in service.pending_digests(session, batch):
                 try:
-                    payload = digest_out(digest, settings.public_url).model_dump(mode="json")
+                    payload = digest_out(digest, settings.public_url, papers)
+                    payload = payload.model_dump(mode="json")
                     await send_digest(bot, digest.user_id, payload)
                 except Exception as exc:
                     counts["failed"] += 1

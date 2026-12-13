@@ -53,6 +53,7 @@ class ItemOut(BaseModel):
     abstract: str
     url: str
     arxiv_url: str
+    reaction: str | None = None
 
 
 class DigestOut(BaseModel):
@@ -61,6 +62,7 @@ class DigestOut(BaseModel):
     variant: str
     threshold: float | None
     config_version: str
+    papers: int = 0
     empty: bool
     items: list[ItemOut]
 
@@ -129,16 +131,18 @@ def item_out(impression: Impression, public_url: str) -> ItemOut:
         abstract=paper.abstract,
         url=f"{public_url.rstrip('/')}/r/{impression.id}",
         arxiv_url=f"https://arxiv.org/abs/{paper.id}",
+        reaction=impression.reaction.action if impression.reaction else None,
     )
 
 
-def digest_out(digest: Digest, public_url: str) -> DigestOut:
+def digest_out(digest: Digest, public_url: str, papers: int = 0) -> DigestOut:
     return DigestOut(
         user_id=digest.user_id,
         batch=digest.batch,
         variant=digest.variant,
         threshold=digest.threshold,
         config_version=digest.config_version,
+        papers=papers,
         empty=not digest.impressions,
         items=[item_out(i, public_url) for i in digest.impressions],
     )
@@ -256,7 +260,8 @@ def create_app(
             digest = service.find_digest(session, user_id, batch)
             if digest is None:
                 digest = service.build_digest(session, cache.get(session, batch), user, settings)
-            return digest_out(digest, settings.public_url)
+            papers = session.scalar(select(func.count(Paper.id)).where(Paper.batch == batch))
+            return digest_out(digest, settings.public_url, papers or 0)
 
     @app.post("/reactions", response_model=ReactionOut)
     def create_reaction(body: ReactionIn) -> ReactionOut:

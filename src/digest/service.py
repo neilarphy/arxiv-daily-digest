@@ -157,7 +157,10 @@ def find_digest(session: Session, user_id: int, batch: date) -> Digest | None:
     return session.scalar(
         select(Digest)
         .where(Digest.user_id == user_id, Digest.batch == batch)
-        .options(selectinload(Digest.impressions).selectinload(Impression.paper))
+        .options(
+            selectinload(Digest.impressions).selectinload(Impression.paper),
+            selectinload(Digest.impressions).selectinload(Impression.reaction),
+        )
     )
 
 

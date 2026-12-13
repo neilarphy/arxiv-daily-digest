@@ -6,7 +6,7 @@ from conftest import make_papers
 
 from digest import service
 from digest.api import create_app
-from digest.bot import Api, ApiError, card_keyboard, card_text
+from digest.bot import Api, ApiError, card_keyboard, card_text, overview_keyboard, overview_text
 
 ITEM = {
     "impression_id": 7,
@@ -19,6 +19,7 @@ ITEM = {
     "abstract": "word " * 400,
     "url": "https://digest.example/r/7",
     "arxiv_url": "https://arxiv.org/abs/2612.00001",
+    "reaction": None,
 }
 
 
@@ -35,10 +36,27 @@ def test_card_text_uses_arxiv_link_for_local_redirect():
     assert "https://arxiv.org/abs/2612.00001" in card_text(local, 5)
 
 
-def test_card_keyboard_marks_choice():
-    buttons = card_keyboard(7, "skip").inline_keyboard[0]
-    assert [b.text for b in buttons] == ["Сохранить", "✓ Мимо"]
-    assert [b.callback_data for b in buttons] == ["r:7:save", "r:7:skip"]
+def test_card_keyboard_navigates_and_marks_choice():
+    rows = card_keyboard(ITEM | {"reaction": "skip"}, "2026-12-10", 5).inline_keyboard
+    assert [b.callback_data for b in rows[0]] == ["v:2026-12-10:1", "noop", "v:2026-12-10:3"]
+    assert [b.text for b in rows[1]] == ["★ Сохранить", "✓ Мимо"]
+    assert rows[1][0].callback_data == "r:7:save:2026-12-10:2"
+    assert rows[2][0].callback_data == "o:2026-12-10"
+    first = card_keyboard(ITEM | {"position": 1}, "2026-12-10", 1).inline_keyboard[0]
+    assert [b.callback_data for b in first] == ["noop"]
+
+
+def test_overview_lists_titles_in_one_message():
+    digest = {
+        "batch": "2026-12-10",
+        "papers": 393,
+        "items": [ITEM | {"position": 1, "slot": "main"}, ITEM | {"reaction": "save"}],
+    }
+    text = overview_text(digest)
+    assert "Из 393 новых статей под ваши интересы подошли 2" in text
+    assert "2. Ranking &lt;with&gt; &amp; tags <i>(широкий отбор)</i> ✓" in text
+    keyboard = overview_keyboard(digest).inline_keyboard[0]
+    assert [b.callback_data for b in keyboard] == ["v:2026-12-10:1", "v:2026-12-10:2"]
 
 
 def test_api_client_against_service(settings, embedder, sessions):
@@ -52,6 +70,8 @@ def test_api_client_against_service(settings, embedder, sessions):
         digest = await api.digest(5)
         first = digest["items"][0]["impression_id"]
         await api.react(first, "save")
+        again = await api.digest(5, digest["batch"])
+        assert again["items"][0]["reaction"] == "save" and again["papers"] == 60
         saved = await api.saved(5)
         await api.set_status(5, "paused")
         await api.delete(5)

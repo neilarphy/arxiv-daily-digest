@@ -10,6 +10,7 @@ import httpx
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -39,7 +40,7 @@ HELP = (
     "/delete – удалить мои данные"
 )
 EMPTY = "Сегодня в анонсе arXiv нет статей, достаточно близких к вашим интересам."
-ACTION_LABELS = {"save": "Сохранить", "skip": "Мимо"}
+ACTION_LABELS = {"save": "★ Сохранить", "skip": "Мимо"}
 ACTION_REPLIES = {"save": "Сохранено", "skip": "Учтено"}
 
 
@@ -77,8 +78,9 @@ class Api:
         }
         return await self._call("POST", "/users", json=body)
 
-    async def digest(self, user_id: int) -> dict:
-        return await self._call("GET", f"/users/{user_id}/digest")
+    async def digest(self, user_id: int, batch: str | None = None) -> dict:
+        params = {"batch": batch} if batch else None
+        return await self._call("GET", f"/users/{user_id}/digest", params=params)
 
     async def react(self, impression_id: int, action: str) -> dict:
         body = {"impression_id": impression_id, "action": action}
@@ -98,47 +100,86 @@ def is_local(url: str) -> bool:
     return urlparse(url).hostname in {"localhost", "127.0.0.1", "0.0.0.0", None}
 
 
+def short(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + "…"
+
+
+def overview_text(digest: dict) -> str:
+    items = digest["items"]
+    lines = [
+        f"<b>Дайджест arXiv, анонс {digest['batch']}</b>",
+        f"Из {digest['papers']} новых статей под ваши интересы подошли {len(items)}:",
+        "",
+    ]
+    for item in items:
+        mark = " <i>(широкий отбор)</i>" if item["slot"] == "explore" else ""
+        saved = " ✓" if item.get("reaction") == "save" else ""
+        lines.append(f"{item['position']}. {html.escape(short(item['title'], 140))}{mark}{saved}")
+    lines += ["", "Нажмите номер, чтобы открыть карточку. «Сохранить» добавляет статью в /saved."]
+    return "\n".join(lines)
+
+
+def overview_keyboard(digest: dict) -> InlineKeyboardMarkup:
+    batch = digest["batch"]
+    buttons = [
+        InlineKeyboardButton(text=str(i["position"]), callback_data=f"v:{batch}:{i['position']}")
+        for i in digest["items"]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=[buttons])
+
+
 def card_text(item: dict, total: int) -> str:
     authors = item["authors"][:3]
     byline = ", ".join(authors) + (" и др." if len(item["authors"]) > 3 else "")
-    abstract = item["abstract"]
-    if len(abstract) > ABSTRACT_LIMIT:
-        abstract = abstract[:ABSTRACT_LIMIT].rsplit(" ", 1)[0] + "…"
     link = item["arxiv_url"] if is_local(item["url"]) else item["url"]
     mark = " · широкий отбор" if item["slot"] == "explore" else ""
     return (
         f"<b>{item['position']}/{total}. {html.escape(item['title'])}</b>\n"
         f"{html.escape(byline)}{mark}\n\n"
-        f"<i>Аннотация (пересказ появится на следующем этапе):</i>\n{html.escape(abstract)}\n\n"
+        f"<i>Аннотация:</i>\n{html.escape(short(item['abstract'], ABSTRACT_LIMIT))}\n\n"
         f'<a href="{html.escape(link)}">Открыть на arXiv</a>'
     )
 
 
-def card_keyboard(impression_id: int, chosen: str | None = None) -> InlineKeyboardMarkup:
-    buttons = [
+def card_keyboard(item: dict, batch: str, total: int) -> InlineKeyboardMarkup:
+    position = item["position"]
+    navigation = []
+    if position > 1:
+        navigation.append(InlineKeyboardButton(text="◀", callback_data=f"v:{batch}:{position - 1}"))
+    navigation.append(InlineKeyboardButton(text=f"{position}/{total}", callback_data="noop"))
+    if position < total:
+        navigation.append(InlineKeyboardButton(text="▶", callback_data=f"v:{batch}:{position + 1}"))
+    reactions = [
         InlineKeyboardButton(
-            text=("✓ " if action == chosen else "") + label,
-            callback_data=f"r:{impression_id}:{action}",
+            text=("✓ " if item.get("reaction") == action else "") + label,
+            callback_data=f"r:{item['impression_id']}:{action}:{batch}:{position}",
         )
         for action, label in ACTION_LABELS.items()
     ]
-    return InlineKeyboardMarkup(inline_keyboard=[buttons])
+    back = [InlineKeyboardButton(text="К списку", callback_data=f"o:{batch}")]
+    return InlineKeyboardMarkup(inline_keyboard=[navigation, reactions, back])
 
 
-async def send_digest(bot: Bot, chat_id: int, digest: dict, pause: float = 0.05) -> None:
+async def send_digest(bot: Bot, chat_id: int, digest: dict) -> None:
     if digest["empty"]:
         await bot.send_message(chat_id, EMPTY)
         return
+    await bot.send_message(chat_id, overview_text(digest), reply_markup=overview_keyboard(digest))
+
+
+async def edit(callback: CallbackQuery, text: str, markup: InlineKeyboardMarkup) -> None:
+    try:
+        await callback.message.edit_text(text, reply_markup=markup, disable_web_page_preview=True)
+    except TelegramBadRequest as exc:
+        if "message is not modified" not in str(exc):
+            raise
+
+
+async def show_card(callback: CallbackQuery, digest: dict, position: int) -> None:
     items = digest["items"]
-    await bot.send_message(chat_id, f"Дайджест arXiv, анонс {digest['batch']}: {len(items)} статей")
-    for item in items:
-        await bot.send_message(
-            chat_id,
-            card_text(item, len(items)),
-            reply_markup=card_keyboard(item["impression_id"]),
-            disable_web_page_preview=True,
-        )
-        await asyncio.sleep(pause)
+    item = next(i for i in items if i["position"] == position)
+    batch = str(digest["batch"])
+    await edit(callback, card_text(item, len(items)), card_keyboard(item, batch, len(items)))
 
 
 def build_router(api: Api) -> Router:
@@ -206,16 +247,40 @@ def build_router(api: Api) -> Router:
 
     @router.callback_query(F.data.startswith("r:"))
     async def reaction(callback: CallbackQuery) -> None:
-        _, impression_id, action = callback.data.split(":")
+        _, impression_id, action, batch, position = callback.data.split(":")
         try:
             await api.react(int(impression_id), action)
+            digest = await api.digest(callback.from_user.id, batch)
         except ApiError as exc:
             await callback.answer(f"Ошибка: {exc.detail}", show_alert=True)
             return
         await callback.answer(ACTION_REPLIES[action])
-        await callback.message.edit_reply_markup(
-            reply_markup=card_keyboard(int(impression_id), action)
-        )
+        await show_card(callback, digest, int(position))
+
+    @router.callback_query(F.data.startswith("v:"))
+    async def view(callback: CallbackQuery) -> None:
+        _, batch, position = callback.data.split(":")
+        try:
+            digest = await api.digest(callback.from_user.id, batch)
+        except ApiError as exc:
+            await callback.answer(f"Ошибка: {exc.detail}", show_alert=True)
+            return
+        await callback.answer()
+        await show_card(callback, digest, int(position))
+
+    @router.callback_query(F.data.startswith("o:"))
+    async def overview(callback: CallbackQuery) -> None:
+        try:
+            digest = await api.digest(callback.from_user.id, callback.data.split(":", 1)[1])
+        except ApiError as exc:
+            await callback.answer(f"Ошибка: {exc.detail}", show_alert=True)
+            return
+        await callback.answer()
+        await edit(callback, overview_text(digest), overview_keyboard(digest))
+
+    @router.callback_query(F.data == "noop")
+    async def noop(callback: CallbackQuery) -> None:
+        await callback.answer()
 
     @router.message(Command("digest"))
     async def digest(message: Message) -> None:
