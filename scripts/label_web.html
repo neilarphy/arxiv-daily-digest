@@ -75,13 +75,13 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
   </div>
 </header>
 <main>
-  <details>
+  <details id="criterion-box">
     <summary>Критерий релевантности</summary>
     <p id="criterion"></p>
     <p id="description"></p>
   </details>
   <div id="view"></div>
-  <p class="keys"><kbd>Y</kbd> релевантна · <kbd>N</kbd> нет · <kbd>U</kbd> или <kbd>?</kbd> не уверен ·
+  <p class="keys"><kbd>Y</kbd> <kbd>N</kbd> <kbd>U</kbd> или <kbd>?</kbd> – кнопки слева направо ·
   <kbd>←</kbd> <kbd>→</kbd> листать · <kbd>Del</kbd> снять метку. Каждая метка сразу сохраняется в CSV.</p>
 </main>
 <script>
@@ -168,6 +168,7 @@ function progress() {
 
 function render() {
   progress();
+  document.getElementById("criterion-box").hidden = kind() !== "paper";
   const view = document.getElementById("view");
   if (pos >= items.length) {
     const left = items.filter(i => i.label === null).length;
@@ -301,8 +302,14 @@ async function refreshAssist() {
 }
 setInterval(() => refreshAssist().catch(() => {}), 20000);
 
-document.getElementById("set").addEventListener("change", e => openSet(e.target.value));
-loadSets().then(info => { if (info.sets.length) openSet(info.sets[0].key); });
+document.getElementById("set").addEventListener("change", e => { history.replaceState(null, "", "#" + e.target.value); openSet(e.target.value); });
+loadSets().then(info => {
+  if (!info.sets.length) return;
+  const wanted = location.hash.slice(1);
+  const key = info.sets.some(s => s.key === wanted) ? wanted : info.sets[0].key;
+  document.getElementById("set").value = key;
+  openSet(key);
+});
 </script>
 </body>
 </html>
