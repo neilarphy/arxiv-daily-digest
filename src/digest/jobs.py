@@ -6,7 +6,8 @@ import json
 import logging
 import sys
 import time
-from datetime import date
+from collections.abc import Callable
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -40,15 +41,36 @@ def reload_api(settings: Settings) -> None:
         log.warning("API не перечитал пакет: %s", exc)
 
 
-def daily(settings: Settings, batch: date | None) -> int:
-    batch = batch or digest_batch()
+def record(settings: Settings, kind: str, batch: date | None, started, ok: bool, stats) -> None:
+    try:
+        sessions = make_sessions(make_engine(settings.database_url))
+        with sessions() as session:
+            service.record_run(session, kind, batch, started, ok, stats)
+    except Exception as exc:
+        log.warning("прогон %s не записан: %s", kind, exc)
+
+
+def recorded(
+    settings: Settings, kind: str, batch: date | None, work: Callable[[], tuple[int, dict]]
+) -> int:
+    started = datetime.now(UTC)
+    try:
+        code, stats = work()
+    except Exception as exc:
+        record(settings, kind, batch, started, False, {"error": str(exc)[:500]})
+        raise
+    record(settings, kind, batch, started, code == 0, stats)
+    print(json.dumps({"batch": str(batch), **stats}, ensure_ascii=False))
+    return code
+
+
+def daily_work(settings: Settings, batch: date) -> tuple[int, dict]:
     sessions = make_sessions(make_engine(settings.database_url))
     started = time.perf_counter()
     papers = fetch_batch(Client(), batch, settings.categories)
     fetched = time.perf_counter()
     if papers.empty:
-        print(json.dumps({"batch": str(batch), "papers": 0, "error": "пакет пуст"}))
-        return 1
+        return 1, {"papers": 0, "error": "пакет пуст"}
     embedder = make_embedder(settings)
     with sessions() as session:
         added = service.ingest(session, embedder, papers)
@@ -58,8 +80,7 @@ def daily(settings: Settings, batch: date | None) -> int:
         summaries = run_summaries(settings, session, batch, embedder)
     finished = time.perf_counter()
     reload_api(settings)
-    report = {
-        "batch": str(batch),
+    return 0, {
         "papers": len(papers),
         "added": added,
         "fetch_s": round(fetched - started, 1),
@@ -69,8 +90,11 @@ def daily(settings: Settings, batch: date | None) -> int:
         **counts,
         "summaries": summaries,
     }
-    print(json.dumps(report, ensure_ascii=False))
-    return 0
+
+
+def daily(settings: Settings, batch: date | None) -> int:
+    batch = batch or digest_batch()
+    return recorded(settings, "daily", batch, lambda: daily_work(settings, batch))
 
 
 def run_summaries(settings: Settings, session, batch: date, embedder) -> dict:
@@ -91,11 +115,14 @@ def summarize_cmd(settings: Settings, batch: date | None) -> int:
     sessions = make_sessions(make_engine(settings.database_url))
     with sessions() as session:
         batch = batch or service.latest_batch(session)
+
+    def work() -> tuple[int, dict]:
         started = time.perf_counter()
-        counts = run_summaries(settings, session, batch, make_embedder(settings))
-    report = {"batch": str(batch), **counts, "seconds": round(time.perf_counter() - started, 1)}
-    print(json.dumps(report, ensure_ascii=False))
-    return 0
+        with sessions() as session:
+            counts = run_summaries(settings, session, batch, make_embedder(settings))
+        return 0, {**counts, "seconds": round(time.perf_counter() - started, 1)}
+
+    return recorded(settings, "summarize", batch, work)
 
 
 def unseed(settings: Settings) -> int:
@@ -147,9 +174,12 @@ async def _send(settings: Settings, batch: date) -> dict[str, int]:
 
 def send(settings: Settings, batch: date | None) -> int:
     batch = batch or digest_batch()
-    counts = asyncio.run(_send(settings, batch))
-    print(json.dumps({"batch": str(batch), **counts}))
-    return 1 if counts["failed"] else 0
+
+    def work() -> tuple[int, dict]:
+        counts = asyncio.run(_send(settings, batch))
+        return (1 if counts["failed"] else 0), counts
+
+    return recorded(settings, "send", batch, work)
 
 
 def seed(

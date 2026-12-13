@@ -16,11 +16,13 @@ from digest.config import Settings
 from digest.db import (
     Click,
     Digest,
+    Event,
     Impression,
     LLMCall,
     Paper,
     PaperSummary,
     Reaction,
+    Run,
     User,
     from_bytes,
     to_bytes,
@@ -37,6 +39,7 @@ from digest.summarize import summarize
 VARIANTS = ("mvp", "baseline")
 ACTIONS = ("save", "skip")
 EPOCH = date(2026, 1, 5)
+STATUS_EVENTS = {"paused": "pause", "active": "resume"}
 
 
 class NotFound(LookupError):
@@ -88,8 +91,12 @@ def onboard(
         {"id": f.get("id"), "title": f["title"], "abstract": f["abstract"]} for f in favorites
     ]
     user.vector = to_bytes(ranker.queries[0])
+    user.favorite_vectors = (
+        to_bytes(normalize(embedder.embed(list(profile.favorites)))) if profile.favorites else None
+    )
     user.status = "active"
     session.add(user)
+    session.add(Event(user_id=user_id, kind="onboard"))
     session.commit()
     return user
 
@@ -103,6 +110,8 @@ def get_user(session: Session, user_id: int) -> User:
 
 def set_status(session: Session, user_id: int, status: str) -> User:
     user = get_user(session, user_id)
+    if user.status != status:
+        session.add(Event(user_id=user_id, kind=STATUS_EVENTS.get(status, status)))
     user.status = status
     session.commit()
     return user
@@ -110,7 +119,24 @@ def set_status(session: Session, user_id: int, status: str) -> User:
 
 def delete_user(session: Session, user_id: int) -> None:
     session.delete(get_user(session, user_id))
+    session.add(Event(user_id=user_id, kind="delete"))
     session.commit()
+
+
+def record_run(
+    session: Session, kind: str, batch: date | None, started: datetime, ok: bool, stats: dict
+) -> Run:
+    run = Run(
+        kind=kind,
+        batch=batch,
+        started_at=started,
+        finished_at=datetime.now(UTC),
+        ok=ok,
+        stats=stats,
+    )
+    session.add(run)
+    session.commit()
+    return run
 
 
 def ingest(
@@ -181,6 +207,47 @@ def find_digest(session: Session, user_id: int, batch: date) -> Digest | None:
     )
 
 
+def references(session: Session, user: User) -> tuple[list[dict], np.ndarray]:
+    refs, vectors = [], []
+    if user.favorite_vectors and user.favorites:
+        stored = from_bytes(user.favorite_vectors).reshape(len(user.favorites), -1)
+        for favorite, vector in zip(user.favorites, stored, strict=True):
+            refs.append({"id": favorite.get("id"), "title": favorite["title"], "kind": "favorite"})
+            vectors.append(vector)
+    rows = session.execute(
+        select(Paper.id, Paper.title, Paper.embedding)
+        .join(Impression, Impression.paper_id == Paper.id)
+        .join(Digest)
+        .join(Reaction)
+        .where(Digest.user_id == user.id, Reaction.action == "save")
+        .distinct()
+    ).all()
+    for row in rows:
+        refs.append({"id": row.id, "title": row.title, "kind": "saved"})
+        vectors.append(from_bytes(row.embedding))
+    return refs, np.vstack(vectors) if vectors else np.empty((0, 0))
+
+
+def reasons(
+    session: Session, data: Batch, user: User, picked: Sequence[int], min_similarity: float
+) -> list[dict]:
+    refs, matrix = references(session, user)
+    out = []
+    for i in picked:
+        text = data.texts[i].lower()
+        reason: dict = {"keywords": [k for k in user.keywords if k and k in text], "similar": None}
+        if refs:
+            scores = matrix @ data.vectors[i]
+            for j in np.argsort(-scores, kind="stable"):
+                if refs[j]["id"] == data.ids[i]:
+                    continue
+                if scores[j] >= min_similarity:
+                    reason["similar"] = {**refs[j], "score": round(float(scores[j]), 3)}
+                break
+        out.append(reason)
+    return out
+
+
 def build_digest(session: Session, data: Batch, user: User, settings: Settings) -> Digest:
     existing = find_digest(session, user.id, data.batch)
     if existing is not None:
@@ -199,6 +266,7 @@ def build_digest(session: Session, data: Batch, user: User, settings: Settings) 
         threshold = None
         picked = [int(i) for i in rank_day(scores, seed)[:k] if scores[i] > 0]
         slots = ["main"] * len(picked)
+    why = reasons(session, data, user, picked, settings.reason_min_similarity)
     digest = Digest(
         user_id=user.id,
         batch=data.batch,
@@ -206,8 +274,14 @@ def build_digest(session: Session, data: Batch, user: User, settings: Settings) 
         threshold=threshold,
         config_version=settings.config_version,
         impressions=[
-            Impression(paper_id=data.ids[i], position=pos, score=float(scores[i]), slot=slot)
-            for pos, (i, slot) in enumerate(zip(picked, slots, strict=True), start=1)
+            Impression(
+                paper_id=data.ids[i],
+                position=pos,
+                score=float(scores[i]),
+                slot=slot,
+                reason=reason,
+            )
+            for pos, (i, slot, reason) in enumerate(zip(picked, slots, why, strict=True), start=1)
         ],
     )
     session.add(digest)

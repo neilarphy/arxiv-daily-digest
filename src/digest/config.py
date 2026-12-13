@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     llm_reasoning_effort: str | None = "none"
     daily_caps_limit: float = 250_000
     fulltext_cache: str = "data/raw/fulltext"
+    reason_min_similarity: float = 0.82
+    rub_per_caps: float = 1500 / 8_500_000
+    admin_chat_id: int | None = None
+    pilot_unblind: bool = False
 
 
 def make_embedder(settings: Settings) -> FastEmbedder:

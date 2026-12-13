@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLD = ROOT / "data" / "gold"
+ASSIST = ROOT / "data" / "raw" / "label_assist.json"
 SETS = {
     "dev": ("Дни подбора 26–27.10", "gold_sample.csv", "gold_{a}.csv"),
     "holdout": ("Закрытые дни 09–10.11", "holdout/gold_sample.csv", "holdout/gold_{a}.csv"),
@@ -73,6 +74,7 @@ def create_app(annotator: str) -> FastAPI:
             raise HTTPException(404, "файл выборки не найден")
         done = read_labels(labels)
         frame = read_sample(sample)
+        assist = json.loads(ASSIST.read_text(encoding="utf-8")) if ASSIST.exists() else {}
         return [
             {
                 "id": row.id,
@@ -81,6 +83,7 @@ def create_app(annotator: str) -> FastAPI:
                 "title": row.title,
                 "abstract": row.abstract,
                 "label": done.get(row.id),
+                **assist.get(row.id, {}),
             }
             for row in frame.itertuples(index=False)
         ]

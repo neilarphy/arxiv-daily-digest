@@ -161,6 +161,19 @@ def body_text(item: dict) -> str:
     return f"<i>{label}:</i>\n{html.escape(short(item['abstract'], ABSTRACT_LIMIT))}"
 
 
+def reason_text(reason: dict | None) -> str:
+    if not reason:
+        return ""
+    parts = []
+    if reason.get("keywords"):
+        parts.append("ключевые слова – " + ", ".join(reason["keywords"][:4]))
+    if reason.get("similar"):
+        kind = "сохраненную" if reason["similar"].get("kind") == "saved" else "вашу"
+        parts.append(f"похожа на {kind} статью «{short(reason['similar']['title'], 80)}»")
+    text = "; ".join(parts) if parts else "близка к описанию интересов"
+    return f"<i>Почему: {html.escape(text)}</i>\n"
+
+
 def card_text(item: dict, total: int) -> str:
     authors = item["authors"][:3]
     byline = ", ".join(authors) + (" и др." if len(item["authors"]) > 3 else "")
@@ -168,7 +181,8 @@ def card_text(item: dict, total: int) -> str:
     mark = " · широкий отбор" if item["slot"] == "explore" else ""
     return (
         f"<b>{item['position']}/{total}. {html.escape(item['title'])}</b>\n"
-        f"{html.escape(byline)}{mark}\n\n"
+        f"{html.escape(byline)}{mark}\n"
+        f"{reason_text(item.get('reason'))}\n"
         f"{body_text(item)}\n\n"
         f'<a href="{html.escape(link)}">Открыть на arXiv</a>'
     )

@@ -1,11 +1,21 @@
-from datetime import date
+from datetime import UTC, date, datetime
 
 import numpy as np
 from conftest import BATCH, make_papers
 from sqlalchemy import func, select
 
 from digest import service
-from digest.db import Click, Digest, Impression, Paper, Reaction, User, from_bytes
+from digest.db import (
+    Click,
+    Digest,
+    Event,
+    Impression,
+    Paper,
+    Reaction,
+    Run,
+    User,
+    from_bytes,
+)
 
 
 def user_with_variant(wanted: str, start: int = 1) -> int:
@@ -147,3 +157,64 @@ def test_summarize_batch_stores_reuses_and_respects_budget(session, embedder, se
     session.commit()
     tight = service.summarize_batch(session, BATCH, FakeLLM([]), embedder, lambda pid: TEXT, 0)
     assert tight["skipped_budget"] == papers
+
+
+def index_of(data, paper_id):
+    return data.ids.index(paper_id)
+
+
+def test_reason_lists_keywords_in_both_variants(session, embedder, settings):
+    for variant in ("mvp", "baseline"):
+        user, data = ready(session, embedder, settings, variant, keywords=["retrieval", "robot"])
+        digest = service.build_digest(session, data, user, settings)
+        assert digest.impressions
+        for item in digest.impressions:
+            assert set(item.reason["keywords"]) <= {"retrieval", "robot"}
+            for keyword in item.reason["keywords"]:
+                assert keyword in item.paper.text.lower()
+        service.delete_user(session, user.id)
+
+
+def test_reason_points_to_saved_paper_but_not_to_itself(session, embedder, settings):
+    user, data = ready(session, embedder, settings)
+    digest = service.build_digest(session, data, user, settings)
+    target = digest.impressions[0]
+    service.react(session, embedder, settings, target.id, "save")
+    topic = target.paper.text.split("We study ")[1]
+    twin = next(
+        i
+        for i, text in enumerate(data.texts)
+        if data.ids[i] != target.paper_id and text.endswith(f"We study {topic}")
+    )
+    similar = service.reasons(session, data, user, [twin], 0.5)[0]["similar"]
+    assert similar["id"] == target.paper_id and similar["kind"] == "saved"
+    own = service.reasons(session, data, user, [index_of(data, target.paper_id)], 0.5)[0]
+    assert own["similar"] is None
+    assert service.reasons(session, data, user, [twin], 1.01)[0]["similar"] is None
+
+
+def test_reason_uses_favorites(session, embedder, settings):
+    favorite = {"id": "2601.00001", "title": "Graph paper", "abstract": "graph graph graph"}
+    user, data = ready(session, embedder, settings, favorites=[favorite])
+    assert user.favorite_vectors is not None
+    graph = next(i for i, text in enumerate(data.texts) if text.endswith("We study graph."))
+    similar = service.reasons(session, data, user, [graph], 0.5)[0]["similar"]
+    assert similar == {**similar, "id": "2601.00001", "kind": "favorite"}
+
+
+def test_status_changes_and_deletion_leave_events(session, embedder, settings):
+    user, _ = ready(session, embedder, settings)
+    service.set_status(session, user.id, "paused")
+    service.set_status(session, user.id, "paused")
+    service.set_status(session, user.id, "active")
+    service.delete_user(session, user.id)
+    kinds = session.scalars(select(Event.kind).where(Event.user_id == user.id).order_by(Event.id))
+    assert list(kinds) == ["onboard", "pause", "resume", "delete"]
+
+
+def test_record_run_stores_stats(session):
+    started = datetime.now(UTC)
+    service.record_run(session, "daily", BATCH, started, True, {"papers": 3})
+    run = session.scalar(select(Run))
+    assert run.kind == "daily" and run.ok and run.stats == {"papers": 3}
+    assert run.finished_at >= run.started_at

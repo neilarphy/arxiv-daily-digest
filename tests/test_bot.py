@@ -14,6 +14,7 @@ from digest.bot import (
     card_text,
     overview_keyboard,
     overview_text,
+    reason_text,
 )
 
 ITEM = {
@@ -104,3 +105,15 @@ def test_card_body_renders_sections_with_bold_percent():
     body = body_text(ITEM | {"summary_status": "ok", "summary_sections": sections})
     assert "<b>📈 Результат.</b> Рост на <b>4.5%</b> &lt;x&gt;." in body
     assert "Ограничения" not in body
+
+
+def test_card_shows_reason_line():
+    reason = {
+        "keywords": ["retrieval", "rag"],
+        "similar": {"id": "1", "title": "Dense <retrieval>", "kind": "saved", "score": 0.9},
+    }
+    text = card_text(ITEM | {"reason": reason}, 5)
+    assert "Почему: ключевые слова – retrieval, rag; похожа на сохраненную статью" in text
+    assert "&lt;retrieval&gt;" in text
+    assert "близка к описанию интересов" in reason_text({"keywords": [], "similar": None})
+    assert reason_text(None) == ""

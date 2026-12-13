@@ -59,6 +59,7 @@ class ItemOut(BaseModel):
     summary_sections: dict[str, str] | None = None
     figure_url: str | None = None
     figure_caption: str | None = None
+    reason: dict | None = None
 
 
 class DigestOut(BaseModel):
@@ -143,6 +144,7 @@ def item_out(impression: Impression, public_url: str) -> ItemOut:
         summary_sections=ok_summary.sections if ok_summary else None,
         figure_url=(ok_summary.figure_url or None) if ok_summary else None,
         figure_caption=(ok_summary.figure_caption or None) if ok_summary else None,
+        reason=impression.reason,
     )
 
 

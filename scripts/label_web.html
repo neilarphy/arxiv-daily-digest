@@ -34,8 +34,19 @@ details p { margin: 6px 0; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
 .meta { color: var(--muted); font-size: 14px; display: flex; gap: 12px; flex-wrap: wrap; }
 .meta a { color: var(--accent); }
-h1 { font-size: 21px; line-height: 1.35; margin: 10px 0 12px; }
-.abstract { white-space: pre-wrap; }
+h1 { font-size: 21px; line-height: 1.35; margin: 10px 0 4px; }
+.original { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+.figure { margin: 4px 0 14px; text-align: center; }
+.figure img { max-width: 100%; max-height: 340px; object-fit: contain; background: #fff;
+  border-radius: 8px; border: 1px solid var(--line); padding: 6px; }
+.figure figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: left; }
+.sections { display: grid; gap: 10px; }
+.section { display: grid; grid-template-columns: 28px 1fr; gap: 6px; align-items: start; }
+.section b { display: block; font-size: 13px; color: var(--muted); font-weight: 600;
+  text-transform: uppercase; letter-spacing: .03em; }
+.section strong { color: var(--accent); }
+.card details { margin: 14px 0 0; }
+.abstract { white-space: pre-wrap; color: var(--ink); font-size: 15px; }
 .state { margin-top: 12px; font-weight: 600; min-height: 1.5em; }
 .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
 .actions button { padding: 14px 8px; border-radius: 10px; border: 2px solid var(--line);
@@ -72,7 +83,13 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
 </main>
 <script>
 const LABELS = { 1: "Релевантна", 0: "Нет", "-1": "Не уверен" };
+const SECTIONS = [["task", "🎯", "Задача"], ["method", "🛠", "Метод"], ["result", "📈", "Результат"]];
 let items = [], pos = 0, setKey = null;
+
+function highlight(text) {
+  const safe = text.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  return safe.replace(/\d+(?:[.,]\d+)?\s?(?:%|×|x\b|раз)/g, m => `<strong>${m}</strong>`);
+}
 
 async function getJSON(url, options) {
   const res = await fetch(url, options);
@@ -128,7 +145,12 @@ function render() {
       <div class="meta"><span>${pos + 1} из ${items.length}</span><span id="cat"></span><span id="day"></span>
         <a id="link" target="_blank" rel="noopener"></a></div>
       <h1 id="title"></h1>
-      <div class="abstract" id="abstract"></div>
+      <p class="original" id="original"></p>
+      <figure class="figure" id="figure" hidden><img id="image" alt="" loading="lazy">
+        <figcaption id="caption"></figcaption></figure>
+      <div class="sections" id="sections"></div>
+      <details id="more"><summary>Аннотация на английском</summary>
+        <div class="abstract" id="abstract"></div></details>
       <div class="state" id="state"></div>
       <div class="actions">
         <button id="yes">Релевантна (Y)</button>
@@ -145,8 +167,27 @@ function render() {
   const link = document.getElementById("link");
   link.href = `https://arxiv.org/abs/${item.id}`;
   link.textContent = item.id;
-  document.getElementById("title").textContent = item.title;
+  document.getElementById("title").textContent = item.title_ru || item.title;
+  document.getElementById("original").textContent = item.title_ru ? item.title : "";
   document.getElementById("abstract").textContent = item.abstract;
+  const sections = document.getElementById("sections");
+  for (const [key, icon, name] of SECTIONS) {
+    if (!item[key]) continue;
+    const row = document.createElement("div");
+    row.className = "section";
+    row.innerHTML = `<span>${icon}</span><div><b>${name}</b><span></span></div>`;
+    row.querySelector("div > span").innerHTML = highlight(item[key]);
+    sections.appendChild(row);
+  }
+  document.getElementById("more").open = !item.task;
+  const figure = document.getElementById("figure");
+  if (item.figure) {
+    const image = document.getElementById("image");
+    image.onerror = () => { figure.hidden = true; };
+    image.src = item.figure;
+    document.getElementById("caption").textContent = item.caption || "";
+    figure.hidden = false;
+  }
   document.getElementById("state").textContent = item.label === null ? "" : "Метка: " + LABELS[item.label];
   for (const [id, value] of [["yes", 1], ["no", 0], ["unsure", -1]]) {
     const button = document.getElementById(id);
@@ -193,6 +234,21 @@ document.addEventListener("keydown", e => {
   else if (k === "arrowright") move(1);
   else if (k === "delete" || k === "backspace") mark(null);
 });
+
+async function refreshAssist() {
+  if (!setKey || items.every(i => i.task && "figure" in i)) return;
+  const fresh = new Map((await getJSON(`/api/sets/${setKey}`)).map(i => [i.id, i]));
+  const current = items[pos];
+  const before = current && JSON.stringify([current.task, current.figure]);
+  for (const item of items) {
+    const update = fresh.get(item.id);
+    if (update) for (const key of ["title_ru", "task", "method", "result", "figure", "caption"]) {
+      if (key in update) item[key] = update[key];
+    }
+  }
+  if (current && JSON.stringify([current.task, current.figure]) !== before) render();
+}
+setInterval(() => refreshAssist().catch(() => {}), 20000);
 
 document.getElementById("set").addEventListener("change", e => openSet(e.target.value));
 loadSets().then(info => { if (info.sets.length) openSet(info.sets[0].key); });
