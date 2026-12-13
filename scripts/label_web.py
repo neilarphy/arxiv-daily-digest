@@ -13,11 +13,26 @@ from pydantic import BaseModel
 ROOT = Path(__file__).resolve().parents[1]
 GOLD = ROOT / "data" / "gold"
 ASSIST = ROOT / "data" / "raw" / "label_assist.json"
+SUMMARIES = ROOT / "reports" / "summaries"
 SETS = {
-    "dev": ("Дни подбора 26–27.10", "gold_sample.csv", "gold_{a}.csv"),
-    "holdout": ("Закрытые дни 09–10.11", "holdout/gold_sample.csv", "holdout/gold_{a}.csv"),
-    "pool-dev": ("Пулинг, дни подбора", "pool_{a}_sample.csv", "pool_{a}.csv"),
-    "pool-holdout": ("Пулинг, закрытые дни", "holdout/pool_{a}_sample.csv", "holdout/pool_{a}.csv"),
+    "dev": ("Дни подбора 26–27.10", GOLD, "gold_sample.csv", "gold_{a}.csv", "paper"),
+    "holdout": (
+        "Закрытые дни 09–10.11",
+        GOLD,
+        "holdout/gold_sample.csv",
+        "holdout/gold_{a}.csv",
+        "paper",
+    ),
+    "pool-dev": ("Пулинг, дни подбора", GOLD, "pool_{a}_sample.csv", "pool_{a}.csv", "paper"),
+    "pool-holdout": (
+        "Пулинг, закрытые дни",
+        GOLD,
+        "holdout/pool_{a}_sample.csv",
+        "holdout/pool_{a}.csv",
+        "paper",
+    ),
+    "claims": ("Утверждения для судьи", SUMMARIES, "claims_sample.csv", "claims_{a}.csv", "claim"),
+    "audit": ("Аудит пересказов", SUMMARIES, "audit_sample.csv", "audit_{a}.csv", "audit"),
 }
 
 
@@ -32,11 +47,11 @@ def create_app(annotator: str) -> FastAPI:
     profile_path = GOLD / f"profile_{annotator}.json"
     profile = json.loads(profile_path.read_text(encoding="utf-8")) if profile_path.exists() else {}
 
-    def paths(key: str) -> tuple[str, Path, Path]:
+    def paths(key: str) -> tuple[str, Path, Path, str]:
         if key not in SETS:
             raise HTTPException(404, "нет такого набора")
-        title, sample, labels = SETS[key]
-        return title, GOLD / sample.format(a=annotator), GOLD / labels.format(a=annotator)
+        title, base, sample, labels, kind = SETS[key]
+        return title, base / sample.format(a=annotator), base / labels.format(a=annotator), kind
 
     def read_labels(path: Path) -> dict[str, int]:
         if not path.exists():
@@ -55,11 +70,13 @@ def create_app(annotator: str) -> FastAPI:
     def sets() -> dict:
         out = []
         for key in SETS:
-            title, sample, labels = paths(key)
+            title, sample, labels, kind = paths(key)
             if sample.exists():
                 ids = set(read_sample(sample)["id"])
                 done = sum(1 for i in read_labels(labels) if i in ids)
-                out.append({"key": key, "title": title, "total": len(ids), "done": done})
+                out.append(
+                    {"key": key, "title": title, "kind": kind, "total": len(ids), "done": done}
+                )
         return {
             "annotator": annotator,
             "criterion": profile.get("note", ""),
@@ -69,30 +86,29 @@ def create_app(annotator: str) -> FastAPI:
 
     @app.get("/api/sets/{key}")
     def items(key: str) -> list[dict]:
-        _, sample, labels = paths(key)
+        _, sample, labels, kind = paths(key)
         if not sample.exists():
             raise HTTPException(404, "файл выборки не найден")
         done = read_labels(labels)
         frame = read_sample(sample)
-        assist = json.loads(ASSIST.read_text(encoding="utf-8")) if ASSIST.exists() else {}
+        assist = {}
+        if kind == "paper" and ASSIST.exists():
+            assist = json.loads(ASSIST.read_text(encoding="utf-8"))
         return [
             {
-                "id": row.id,
-                "day": row.day,
-                "category": row.primary_category,
-                "title": row.title,
-                "abstract": row.abstract,
-                "label": done.get(row.id),
-                **assist.get(row.id, {}),
+                **row,
+                "category": row.get("primary_category", ""),
+                "label": done.get(row["id"]),
+                **assist.get(row["id"], {}),
             }
-            for row in frame.itertuples(index=False)
+            for row in frame.to_dict("records")
         ]
 
     @app.post("/api/sets/{key}/labels")
     def save(key: str, body: LabelIn) -> dict:
         if body.label not in (1, 0, -1, None):
             raise HTTPException(422, "метка 1, 0, -1 или null")
-        _, sample, labels = paths(key)
+        _, sample, labels, _ = paths(key)
         order = list(read_sample(sample)["id"])
         if body.id not in order:
             raise HTTPException(404, "статьи нет в выборке")

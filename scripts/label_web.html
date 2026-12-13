@@ -47,6 +47,9 @@ h1 { font-size: 21px; line-height: 1.35; margin: 10px 0 4px; }
 .section strong { color: var(--accent); }
 .card details { margin: 14px 0 0; }
 .abstract { white-space: pre-wrap; color: var(--ink); font-size: 15px; }
+.abstract blockquote { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--line);
+  background: var(--bg); border-radius: 6px; }
+.abstract p { margin: 6px 0; }
 .state { margin-top: 12px; font-weight: 600; min-height: 1.5em; }
 .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
 .actions button { padding: 14px 8px; border-radius: 10px; border: 2px solid var(--line);
@@ -82,9 +85,44 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-si
   <kbd>←</kbd> <kbd>→</kbd> листать · <kbd>Del</kbd> снять метку. Каждая метка сразу сохраняется в CSV.</p>
 </main>
 <script>
-const LABELS = { 1: "Релевантна", 0: "Нет", "-1": "Не уверен" };
-const SECTIONS = [["task", "🎯", "Задача"], ["method", "🛠", "Метод"], ["result", "📈", "Результат"]];
-let items = [], pos = 0, setKey = null;
+const BUTTONS = {
+  paper: ["Релевантна", "Нет", "Не уверен"],
+  claim: ["Следует из текста", "Не следует", "Не уверен"],
+  audit: ["Верно и полно", "Есть ошибка", "Неполный"],
+};
+const SECTIONS = [
+  ["task", "🎯", "Задача"], ["method", "🛠", "Метод"], ["result", "📈", "Результат"],
+  ["limitation", "⚠️", "Ограничения"],
+];
+let items = [], pos = 0, setKey = null, kinds = {};
+
+function kind() { return kinds[setKey] || "paper"; }
+
+function labelName(value) {
+  const names = BUTTONS[kind()];
+  return { 1: names[0], 0: names[1], "-1": names[2] }[value];
+}
+
+function parse(value) {
+  try { return JSON.parse(value || "null"); } catch { return null; }
+}
+
+function addSection(container, icon, name, text) {
+  const row = document.createElement("div");
+  row.className = "section";
+  row.innerHTML = `<span class="icon">${icon}</span><div><b>${name}</b><span class="text"></span></div>`;
+  row.querySelector(".text").innerHTML = highlight(text);
+  container.appendChild(row);
+}
+
+function fillList(container, texts, quote) {
+  container.textContent = "";
+  for (const text of texts || []) {
+    const node = document.createElement(quote ? "blockquote" : "p");
+    node.textContent = text;
+    container.appendChild(node);
+  }
+}
 
 function highlight(text) {
   const safe = text.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -104,6 +142,7 @@ async function loadSets() {
   const select = document.getElementById("set");
   select.innerHTML = "";
   for (const s of info.sets) {
+    kinds[s.key] = s.kind;
     const opt = document.createElement("option");
     opt.value = s.key;
     opt.textContent = `${s.title} (${s.done}/${s.total})`;
@@ -153,44 +192,56 @@ function render() {
         <div class="abstract" id="abstract"></div></details>
       <div class="state" id="state"></div>
       <div class="actions">
-        <button id="yes">Релевантна (Y)</button>
-        <button id="no">Нет (N)</button>
-        <button id="unsure">Не уверен (U)</button>
+        <button id="yes"></button>
+        <button id="no"></button>
+        <button id="unsure"></button>
       </div>
       <div class="nav">
         <button id="prev">← Назад</button>
         <button id="next">Вперед →</button>
       </div>
     </div>`;
-  document.getElementById("cat").textContent = item.category;
-  document.getElementById("day").textContent = item.day;
   const link = document.getElementById("link");
-  link.href = `https://arxiv.org/abs/${item.id}`;
-  link.textContent = item.id;
-  document.getElementById("title").textContent = item.title_ru || item.title;
-  document.getElementById("original").textContent = item.title_ru ? item.title : "";
-  document.getElementById("abstract").textContent = item.abstract;
+  const arxivId = item.id.split("#")[0];
+  link.href = `https://arxiv.org/abs/${arxivId}`;
+  link.textContent = arxivId;
   const sections = document.getElementById("sections");
-  for (const [key, icon, name] of SECTIONS) {
-    if (!item[key]) continue;
-    const row = document.createElement("div");
-    row.className = "section";
-    row.innerHTML = `<span>${icon}</span><div><b>${name}</b><span></span></div>`;
-    row.querySelector("div > span").innerHTML = highlight(item[key]);
-    sections.appendChild(row);
+  const more = document.getElementById("more");
+  const figureUrl = kind() === "claim" ? "" : item.figure;
+  if (kind() === "paper") {
+    document.getElementById("cat").textContent = item.category;
+    document.getElementById("day").textContent = item.day;
+    document.getElementById("title").textContent = item.title_ru || item.title;
+    document.getElementById("original").textContent = item.title_ru ? item.title : "";
+    document.getElementById("abstract").textContent = item.abstract;
+    for (const [key, icon, name] of SECTIONS) if (item[key]) addSection(sections, icon, name, item[key]);
+    more.open = !item.task;
+  } else if (kind() === "claim") {
+    document.getElementById("title").textContent = item.title;
+    addSection(sections, "🔎", "Утверждение", item.claim);
+    more.querySelector("summary").textContent = "Фрагменты текста статьи, которые видел судья";
+    fillList(document.getElementById("abstract"), parse(item.fragments), true);
+    more.open = true;
+  } else {
+    document.getElementById("title").textContent = item.title;
+    const parts = parse(item.sections) || {};
+    for (const [key, icon, name] of SECTIONS) if (parts[key]) addSection(sections, icon, name, parts[key]);
+    more.querySelector("summary").textContent = "Утверждения, из которых собран пересказ";
+    fillList(document.getElementById("abstract"), parse(item.claims), false);
   }
-  document.getElementById("more").open = !item.task;
   const figure = document.getElementById("figure");
-  if (item.figure) {
+  if (figureUrl) {
     const image = document.getElementById("image");
     image.onerror = () => { figure.hidden = true; };
-    image.src = item.figure;
+    image.src = figureUrl;
     document.getElementById("caption").textContent = item.caption || "";
     figure.hidden = false;
   }
-  document.getElementById("state").textContent = item.label === null ? "" : "Метка: " + LABELS[item.label];
+  document.getElementById("state").textContent = item.label === null ? "" : "Метка: " + labelName(item.label);
+  const keys = { yes: "Y", no: "N", unsure: "U" };
   for (const [id, value] of [["yes", 1], ["no", 0], ["unsure", -1]]) {
     const button = document.getElementById(id);
+    button.textContent = `${labelName(value)} (${keys[id]})`;
     button.classList.toggle("on", item.label === value);
     button.onclick = () => mark(value);
   }
@@ -236,7 +287,7 @@ document.addEventListener("keydown", e => {
 });
 
 async function refreshAssist() {
-  if (!setKey || items.every(i => i.task && "figure" in i)) return;
+  if (!setKey || kind() !== "paper" || items.every(i => i.task && "figure" in i)) return;
   const fresh = new Map((await getJSON(`/api/sets/${setKey}`)).map(i => [i.id, i]));
   const current = items[pos];
   const before = current && JSON.stringify([current.task, current.figure]);

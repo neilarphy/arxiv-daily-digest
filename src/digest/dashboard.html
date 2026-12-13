@@ -82,16 +82,16 @@ details summary { cursor: pointer; color: var(--text-secondary); margin-top: 8px
       <option value="60">60 дней</option>
       <option value="90">90 дней</option>
     </select>
-    <button id="refresh">Обновить</button>
-    <button id="logout">Сменить токен</button>
+    <button type="button" id="refresh">Обновить</button>
+    <button type="button" id="logout">Сменить токен</button>
   </div>
 </header>
 
 <div class="login panel hidden" id="login">
   <h2>Токен администратора</h2>
   <p class="muted">Тот же ADMIN_TOKEN, что в .env. Хранится только в этом браузере.</p>
-  <input id="token" type="password" autocomplete="off" placeholder="ADMIN_TOKEN">
-  <button id="save">Войти</button>
+  <input id="token" type="password" autocomplete="current-password" placeholder="ADMIN_TOKEN">
+  <button type="button" id="save">Войти</button>
   <p class="muted" id="error"></p>
 </div>
 
@@ -112,7 +112,7 @@ details summary { cursor: pointer; color: var(--text-secondary); margin-top: 8px
     </div>
     <div class="panel">
       <h2>Доли по пакетам</h2>
-      <p class="muted">С сохранением – по обоим вариантам вместе, пока пилот ослеплен.</p>
+      <p class="muted">Доля дайджестов с сохранением – по обоим вариантам вместе; сравнение вариантов – в блоке «Пилот».</p>
       <div class="chart"><canvas id="shares"></canvas></div>
     </div>
     <div class="panel">
