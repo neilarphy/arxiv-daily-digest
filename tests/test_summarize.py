@@ -6,7 +6,12 @@ from digest.llm import Call, LLMCallError, parse_json
 from digest.summarize import chunks, fragments_for, summarize
 
 PAPER = {"title": "Graph retrieval", "abstract": "We study graph retrieval."}
-TEXT = FullText("html", " ".join(["graph retrieval robot vision recommend"] * 200), 1300)
+TEXT = FullText(
+    "html",
+    " ".join(["graph retrieval robot vision recommend"] * 200),
+    1300,
+    (("https://x/robot.png", "Figure 1: robot vision"), ("https://x/graph.png", "Figure 2: graph")),
+)
 
 
 def claims(n=6):
@@ -37,17 +42,19 @@ def verdicts(unsupported=(), n=6):
     return {"verdicts": [{"id": i, "supported": i not in unsupported} for i in range(1, n + 1)]}
 
 
-def check(failed=(), n=2):
+def check(failed=(), n=3):
     return {"sentences": [{"index": i, "supported": i not in failed} for i in range(1, n + 1)]}
 
 
-RU = {"sentences": ["Первое.", "Второе."]}
+RU = {"task": "Задача.", "method": "Метод.", "result": "Рост на 5%.", "limitation": ""}
 
 
 def test_all_supported_gives_summary():
     llm = FakeLLM([claims(), verdicts(), RU, check()])
     result = summarize(PAPER, TEXT, llm, BagOfWords())
-    assert result.status == "ok" and result.text == "Первое. Второе."
+    assert result.status == "ok" and result.text == "Задача. Метод. Рост на 5%."
+    assert result.sections["result"] == "Рост на 5%." and result.sections["limitation"] == ""
+    assert result.figure_url == "https://x/graph.png"
     assert llm.stages == ["extract", "judge", "summary_ru", "check_ru"]
     assert result.input_tokens == 40 and result.caps == 4.0
 

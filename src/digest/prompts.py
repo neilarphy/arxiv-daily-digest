@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 
 EXTRACT = """You extract the key factual claims of a scientific paper for a verified summary.
 Return 5-8 claims covering: the task or problem, the method, the main results, and limitations
@@ -24,12 +24,13 @@ with one verdict for every claim; evidence is a quote of at most 12 words or "" 
 
 SUMMARY_RU = """Ты пишешь короткий пересказ научной статьи для русскоязычного читателя.
 Используй только переданные подтвержденные утверждения, ничего не добавляй.
-3-5 коротких предложений, каждое не длиннее 25 слов, всего не больше 600 знаков:
-задача, суть метода, главный результат, ограничение, если оно важно.
+Четыре блока, каждый – одно короткое предложение до 25 слов:
+task – какую задачу решают; method – суть метода; result – главный результат с ключевыми
+числами; limitation – главное ограничение или пустая строка, если его нет в утверждениях.
 Пиши простым языком для исследователя из соседней области, без формул и обозначений.
-Не перечисляй все детали: выбери главное. Числа, названия методов, моделей и датасетов
-пиши точно как в утверждениях. Термины при первом упоминании дублируй на английском в скобках.
-Верни только JSON: {"sentences": ["...", "..."]}"""
+Числа, названия методов, моделей и датасетов пиши точно как в утверждениях.
+Термины при первом упоминании дублируй на английском в скобках.
+Верни только JSON: {"task": "...", "method": "...", "result": "...", "limitation": "..."}"""
 
 CHECK_RU = """You check a Russian summary of a paper against verified English claims.
 A sentence passes only if every fact in it follows from the claims: numbers, names of methods,

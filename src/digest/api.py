@@ -56,6 +56,9 @@ class ItemOut(BaseModel):
     reaction: str | None = None
     summary: str | None = None
     summary_status: str | None = None
+    summary_sections: dict[str, str] | None = None
+    figure_url: str | None = None
+    figure_caption: str | None = None
 
 
 class DigestOut(BaseModel):
@@ -122,6 +125,7 @@ def user_out(user: User) -> UserOut:
 
 def item_out(impression: Impression, public_url: str) -> ItemOut:
     paper = impression.paper
+    ok_summary = paper.summary if paper.summary and paper.summary.status == "ok" else None
     return ItemOut(
         impression_id=impression.id,
         paper_id=paper.id,
@@ -136,6 +140,9 @@ def item_out(impression: Impression, public_url: str) -> ItemOut:
         reaction=impression.reaction.action if impression.reaction else None,
         summary=paper.summary.text if paper.summary and paper.summary.status == "ok" else None,
         summary_status=paper.summary.status if paper.summary else None,
+        summary_sections=ok_summary.sections if ok_summary else None,
+        figure_url=(ok_summary.figure_url or None) if ok_summary else None,
+        figure_caption=(ok_summary.figure_caption or None) if ok_summary else None,
     )
 
 

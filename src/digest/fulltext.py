@@ -6,6 +6,7 @@ import re
 import tarfile
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urljoin
 
 import pymupdf
 from bs4 import BeautifulSoup
@@ -37,6 +38,7 @@ class FullText:
     source: str
     text: str
     tokens: int
+    figures: tuple[tuple[str, str], ...] = ()
 
 
 def count_tokens(text: str) -> int:
@@ -46,6 +48,22 @@ def count_tokens(text: str) -> int:
 def truncate(text: str, limit: int = MAX_TOKENS) -> str:
     words = text.split()
     return " ".join(words[: int(limit / TOKENS_PER_WORD)])
+
+
+def html_figures(html: bytes, limit: int = 12) -> tuple[tuple[str, str], ...]:
+    soup = BeautifulSoup(html, "html.parser")
+    figures = []
+    for figure in soup.select("figure.ltx_figure"):
+        image = figure.find("img")
+        source = image.get("src", "") if image else ""
+        if not source.lower().endswith((".png", ".jpg", ".jpeg", ".gif")):
+            continue
+        caption = figure.find("figcaption")
+        text = _SPACES.sub(" ", caption.get_text(" ", strip=True)) if caption else ""
+        figures.append((urljoin("https://arxiv.org/html/", source), text[:300]))
+        if len(figures) == limit:
+            break
+    return tuple(figures)
 
 
 def html_text(html: bytes) -> tuple[str, int]:
@@ -134,7 +152,8 @@ def fetch_fulltext(client: Client, paper_id: str, cache: Path) -> FullText | Non
     if status == 200 and b"ltx_document" in html:
         text, errors = html_text(html)
         if errors <= MAX_HTML_ERRORS and count_tokens(text) >= MIN_HTML_TOKENS:
-            return FullText("html", truncate(text), min(count_tokens(text), MAX_TOKENS))
+            tokens = min(count_tokens(text), MAX_TOKENS)
+            return FullText("html", truncate(text), tokens, html_figures(html))
     status, source = cached(
         client, f"https://arxiv.org/e-print/{paper_id}", cache / f"{paper_id}.src"
     )

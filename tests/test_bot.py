@@ -97,3 +97,10 @@ def test_card_body_shows_summary_or_marked_abstract():
     fallback = body_text(ITEM | {"summary": None, "summary_status": "fallback"})
     assert "пересказ не прошел проверку" in fallback
     assert body_text(ITEM).startswith("<i>Аннотация:</i>")
+
+
+def test_card_body_renders_sections_with_bold_percent():
+    sections = {"task": "Задача.", "method": "Метод.", "result": "Рост на 4.5% <x>."}
+    body = body_text(ITEM | {"summary_status": "ok", "summary_sections": sections})
+    assert "<b>📈 Результат.</b> Рост на <b>4.5%</b> &lt;x&gt;." in body
+    assert "Ограничения" not in body

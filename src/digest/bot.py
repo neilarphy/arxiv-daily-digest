@@ -19,6 +19,7 @@ from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    LinkPreviewOptions,
     Message,
 )
 
@@ -128,7 +129,30 @@ def overview_keyboard(digest: dict) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[buttons])
 
 
+SECTION_LABELS = {
+    "task": "🎯 Задача",
+    "method": "🛠 Метод",
+    "result": "📈 Результат",
+    "limitation": "⚠️ Ограничения",
+}
+PERCENT = re.compile(r"\d+(?:[.,]\d+)?\s?%")
+
+
+def emphasize(text: str) -> str:
+    return PERCENT.sub(lambda m: f"<b>{m.group(0)}</b>", html.escape(text))
+
+
 def body_text(item: dict) -> str:
+    sections = item.get("summary_sections") or {}
+    if item.get("summary_status") == "ok" and sections:
+        lines = ["<i>Пересказ, проверен по тексту статьи</i>"]
+        for key, label in SECTION_LABELS.items():
+            if sections.get(key):
+                lines.append(f"<b>{label}.</b> {emphasize(sections[key])}")
+        if item.get("figure_caption"):
+            caption = html.escape(short(item["figure_caption"], 140))
+            lines.append(f"<i>Рисунок из статьи: {caption}</i>")
+        return "\n\n".join(lines)
     if item.get("summary_status") == "ok" and item.get("summary"):
         return f"<i>Пересказ, проверен по тексту статьи:</i>\n{html.escape(item['summary'])}"
     label = "Аннотация"
@@ -176,9 +200,22 @@ async def send_digest(bot: Bot, chat_id: int, digest: dict) -> None:
     await bot.send_message(chat_id, overview_text(digest), reply_markup=overview_keyboard(digest))
 
 
-async def edit(callback: CallbackQuery, text: str, markup: InlineKeyboardMarkup) -> None:
+def preview(figure_url: str | None) -> LinkPreviewOptions:
+    if not figure_url:
+        return LinkPreviewOptions(is_disabled=True)
+    return LinkPreviewOptions(url=figure_url, prefer_large_media=True, show_above_text=True)
+
+
+async def edit(
+    callback: CallbackQuery,
+    text: str,
+    markup: InlineKeyboardMarkup,
+    figure_url: str | None = None,
+) -> None:
     try:
-        await callback.message.edit_text(text, reply_markup=markup, disable_web_page_preview=True)
+        await callback.message.edit_text(
+            text, reply_markup=markup, link_preview_options=preview(figure_url)
+        )
     except TelegramBadRequest as exc:
         if "message is not modified" not in str(exc):
             raise
@@ -188,7 +225,12 @@ async def show_card(callback: CallbackQuery, digest: dict, position: int) -> Non
     items = digest["items"]
     item = next(i for i in items if i["position"] == position)
     batch = str(digest["batch"])
-    await edit(callback, card_text(item, len(items)), card_keyboard(item, batch, len(items)))
+    await edit(
+        callback,
+        card_text(item, len(items)),
+        card_keyboard(item, batch, len(items)),
+        item.get("figure_url"),
+    )
 
 
 def build_router(api: Api) -> Router:

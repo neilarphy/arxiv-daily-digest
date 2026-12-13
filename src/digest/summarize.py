@@ -13,6 +13,7 @@ CHUNK_WORDS = 150
 CHUNK_OVERLAP = 30
 FRAGMENTS = 3
 CLAIM_TYPES = {"task", "method", "result", "limitation"}
+SECTIONS = ("task", "method", "result", "limitation")
 
 
 @dataclass
@@ -21,6 +22,9 @@ class Summary:
     reason: str = ""
     text: str = ""
     source: str = ""
+    sections: dict[str, str] = field(default_factory=dict)
+    figure_url: str = ""
+    figure_caption: str = ""
     claims: list[dict] = field(default_factory=list)
     verdicts: dict[int, bool] = field(default_factory=dict)
     calls: list[Call] = field(default_factory=list)
@@ -62,6 +66,23 @@ def fragments_for(
         claim["id"]: [parts[i] for i in np.argsort(-row, kind="stable")[:k]]
         for claim, row in zip(claims, scores, strict=True)
     }
+
+
+def pick_figure(
+    figures: tuple[tuple[str, str], ...], claim: str, embedder: Embedder
+) -> tuple[str, str]:
+    if not figures:
+        return "", ""
+    captions = [caption or url for url, caption in figures]
+    scores = normalize(embedder.embed(captions)) @ normalize(embedder.embed([claim]))[0]
+    return figures[int(np.argmax(scores))]
+
+
+def valid_sections(data: dict) -> dict[str, str]:
+    sections = {key: str(data.get(key) or "").strip() for key in SECTIONS}
+    if not all(sections[key] for key in ("task", "method", "result")):
+        return {}
+    return sections
 
 
 def valid_claims(data: dict) -> list[dict]:
@@ -143,10 +164,11 @@ def summarize(paper: dict, fulltext: FullText | None, llm: LLM, embedder: Embedd
                 prompts.SUMMARY_RU,
                 prompts.summary_user(paper["title"], supported, problems),
             )
-            sentences = [str(s).strip() for s in data.get("sentences") or [] if str(s).strip()]
-            if not sentences:
-                problems = ["пустой пересказ"]
+            sections = valid_sections(data)
+            if not sections:
+                problems = ["нужны непустые task, method и result"]
                 continue
+            sentences = [sections[key] for key in SECTIONS if sections[key]]
             check = ask("check_ru", prompts.CHECK_RU, prompts.check_user(sentences, supported))
             failed = {
                 int(item.get("index", 0)): str(item.get("problem", ""))
@@ -157,6 +179,11 @@ def summarize(paper: dict, fulltext: FullText | None, llm: LLM, embedder: Embedd
             missing = set(range(1, len(sentences) + 1)) - checked
             if not failed and not missing:
                 result.status, result.reason, result.text = "ok", "", " ".join(sentences)
+                result.sections = sections
+                main = next(c["text"] for c in supported if c["main"])
+                result.figure_url, result.figure_caption = pick_figure(
+                    fulltext.figures, main, embedder
+                )
                 return result
             problems = [
                 f"«{sentences[i - 1]}»: {failed.get(i) or 'не проверено'}"
