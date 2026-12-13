@@ -82,3 +82,14 @@ def test_admin_reload_requires_token(settings, embedder, sessions):
     with TestClient(app) as client:
         assert client.post("/admin/reload").status_code == 403
         assert client.post("/admin/reload", headers={"X-Admin-Token": "s"}).status_code == 200
+
+
+def test_metrics_need_admin_token_and_dashboard_is_served(settings, embedder, sessions):
+    guarded = settings.model_copy(update={"admin_token": "secret"})
+    client = TestClient(create_app(guarded, embedder, sessions, lambda ids: []))
+    assert client.get("/admin/metrics").status_code == 403
+    response = client.get("/admin/metrics", headers={"X-Admin-Token": "secret"}, params={"days": 7})
+    assert response.status_code == 200
+    assert response.json()["pilot"]["blinded"] is True
+    page = client.get("/dashboard")
+    assert page.status_code == 200 and "admin/metrics" in page.text

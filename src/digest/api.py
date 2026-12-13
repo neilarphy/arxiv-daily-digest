@@ -2,20 +2,23 @@ import threading
 from collections.abc import Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import date
+from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from digest import service
+from digest import monitoring, service
 from digest.arxiv import Client, fetch_ids
 from digest.config import Settings, get_settings, make_embedder
 from digest.db import Digest, Impression, Paper, User, make_engine, make_sessions
 from digest.model import Embedder
 
+ROOT = Path(__file__).resolve().parents[2]
+DASHBOARD = Path(__file__).with_name("dashboard.html")
 FavoritesFetcher = Callable[[Sequence[str]], list[dict]]
 ArxivId = Annotated[str, StringConstraints(pattern=r"^\d{4}\.\d{4,5}$")]
 
@@ -291,6 +294,15 @@ def create_app(
     def redirect(impression_id: int) -> RedirectResponse:
         with sessions() as session:
             return RedirectResponse(service.click(session, impression_id), status_code=302)
+
+    @app.get("/admin/metrics", dependencies=[Depends(admin)])
+    def metrics(days: Annotated[int, Query(ge=1, le=365)] = 30) -> dict:
+        with sessions() as session:
+            return monitoring.overview(session, settings, days, ROOT)
+
+    @app.get("/dashboard", response_class=HTMLResponse, include_in_schema=False)
+    def dashboard() -> str:
+        return DASHBOARD.read_text(encoding="utf-8")
 
     @app.post("/admin/reload", dependencies=[Depends(admin)])
     def reload() -> dict[str, str]:

@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мониторинг дайджеста</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4; --surface-1: #ffffff; --line: #e4e3de; --grid: #ececec;
+  --text-primary: #191919; --text-secondary: #666666;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; --good-text: #006c10;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --bg: #111111; --surface-1: #191919; --line: #2c2c2c; --grid: #262626;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --good-text: #0aac23;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111111; --surface-1: #191919; --line: #2c2c2c; --grid: #262626;
+  --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --good-text: #0aac23;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text-primary);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { position: sticky; top: 0; z-index: 3; background: var(--bg);
+  border-bottom: 1px solid var(--line); }
+.bar { max-width: 1200px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 12px;
+  align-items: center; flex-wrap: wrap; }
+.bar h1 { font-size: 17px; margin: 0; flex: 1; min-width: 200px; }
+.muted { color: var(--text-secondary); font-size: 13px; }
+select, button, input { font: inherit; color: inherit; background: var(--surface-1);
+  border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+button { cursor: pointer; }
+main { max-width: 1200px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.tile, .panel { background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; }
+.tile { padding: 12px 14px; }
+.tile b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.panel { padding: 14px 16px; min-width: 0; }
+.panel h2 { font-size: 15px; margin: 0 0 4px; }
+.panel p.muted { margin: 0 0 10px; }
+.chart { position: relative; height: 240px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 600; }
+.scroll { overflow-x: auto; }
+.status { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; }
+.status i { font-style: normal; display: inline-grid; place-items: center; width: 18px; height: 18px;
+  border-radius: 50%; color: #fff; font-size: 11px; }
+.status.ok i { background: var(--good); }
+.status.bad i { background: var(--critical); }
+.status.na i { background: var(--text-secondary); }
+.status.ok { color: var(--good-text); }
+.status.bad { color: var(--critical); }
+.status.na { color: var(--text-secondary); }
+details summary { cursor: pointer; color: var(--text-secondary); margin-top: 8px; }
+.login { max-width: 420px; margin: 60px auto; display: grid; gap: 10px; }
+.hidden { display: none !important; }
+.big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>Мониторинг arXiv-дайджеста</h1>
+    <span class="muted" id="stamp"></span>
+    <select id="days" aria-label="Период">
+      <option value="14">14 дней</option>
+      <option value="30" selected>30 дней</option>
+      <option value="60">60 дней</option>
+      <option value="90">90 дней</option>
+    </select>
+    <button id="refresh">Обновить</button>
+    <button id="logout">Сменить токен</button>
+  </div>
+</header>
+
+<div class="login panel hidden" id="login">
+  <h2>Токен администратора</h2>
+  <p class="muted">Тот же ADMIN_TOKEN, что в .env. Хранится только в этом браузере.</p>
+  <input id="token" type="password" autocomplete="off" placeholder="ADMIN_TOKEN">
+  <button id="save">Войти</button>
+  <p class="muted" id="error"></p>
+</div>
+
+<main id="app" class="hidden">
+  <section class="tiles" id="tiles"></section>
+
+  <section class="panel">
+    <h2>Защитные метрики</h2>
+    <p class="muted">Пороги из дизайн-дока (3.2). За порогом – повод разбираться, а не автоматическая остановка.</p>
+    <div class="scroll"><table id="guards"></table></div>
+  </section>
+
+  <section class="grid2">
+    <div class="panel">
+      <h2>Дайджесты по пакетам</h2>
+      <p class="muted">Число дайджестов по вариантам; разбиение 50/50 проверяет SRM в таблице ниже.</p>
+      <div class="chart"><canvas id="digests"></canvas></div>
+    </div>
+    <div class="panel">
+      <h2>Доли по пакетам</h2>
+      <p class="muted">С сохранением – по обоим вариантам вместе, пока пилот ослеплен.</p>
+      <div class="chart"><canvas id="shares"></canvas></div>
+    </div>
+    <div class="panel">
+      <h2>Реакции по пакетам</h2>
+      <p class="muted">Сохранения, «мимо» и переходы на arXiv через редирект.</p>
+      <div class="chart"><canvas id="reactions"></canvas></div>
+    </div>
+    <div class="panel">
+      <h2>Сохранения по позициям</h2>
+      <p class="muted">Доля показов с сохранением; место широкого отбора отдельно.</p>
+      <div class="chart"><canvas id="positions"></canvas></div>
+    </div>
+    <div class="panel">
+      <h2>Пересказы по дням</h2>
+      <p class="muted">Прошли обе проверки или ушли в откат на аннотацию.</p>
+      <div class="chart"><canvas id="summaries"></canvas></div>
+    </div>
+    <div class="panel">
+      <h2>Расход Caps по дням</h2>
+      <p class="muted">Пунктир – дневной лимит из конфигурации.</p>
+      <div class="chart"><canvas id="caps"></canvas></div>
+    </div>
+    <div class="panel">
+      <h2>Ежедневный прогон</h2>
+      <p class="muted">Длительность этапов, секунды.</p>
+      <div class="chart"><canvas id="runs"></canvas></div>
+    </div>
+    <div class="panel">
+      <h2>LLM по этапам</h2>
+      <p class="muted">Задержка, токены и ошибки вызовов за период.</p>
+      <div class="scroll"><table id="stages"></table></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Пилот: MVP против бейзлайна</h2>
+    <div id="pilot"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Таблица по пакетам</h2>
+    <div class="scroll"><table id="daily"></table></div>
+  </section>
+
+  <section class="panel">
+    <h2>Офлайн-оценка</h2>
+    <p class="muted">Из reports/ – отбор, полный текст, пересказы, судья.</p>
+    <div id="offline"></div>
+  </section>
+</main>
+
+<script>
+const KEY = "digest-admin-token";
+const charts = {};
+let timer = null;
+
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function fmt(value, digits = 0) {
+  if (value === null || value === undefined || Number.isNaN(value)) return "–";
+  return Number(value).toLocaleString("ru-RU", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+}
+function pct(value, digits = 0) { return value === null || value === undefined ? "–" : fmt(100 * value, digits) + "%"; }
+function esc(text) {
+  return String(text ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+function token() { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } }
+function setToken(value) { try { localStorage.setItem(KEY, value); } catch {} }
+
+function show(login) {
+  document.getElementById("login").classList.toggle("hidden", !login);
+  document.getElementById("app").classList.toggle("hidden", login);
+}
+
+async function load() {
+  const days = document.getElementById("days").value;
+  const res = await fetch(`/admin/metrics?days=${days}`, { headers: { "X-Admin-Token": token() } });
+  if (res.status === 403) { show(true); document.getElementById("error").textContent = "Токен не подошел."; return; }
+  if (!res.ok) throw new Error(await res.text());
+  const data = await res.json();
+  show(false);
+  render(data);
+}
+
+function baseOptions(yTitle, percent = false) {
+  const text = css("--text-secondary"), grid = css("--grid");
+  return {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { position: "top", align: "start", labels: { color: text, boxWidth: 12, boxHeight: 12, usePointStyle: true } },
+      tooltip: { callbacks: percent ? { label: c => `${c.dataset.label}: ${pct(c.parsed.y, 1)}` } : {} },
+    },
+    scales: {
+      x: { ticks: { color: text, maxRotation: 0, autoSkipPadding: 12 }, grid: { display: false }, border: { color: grid } },
+      y: {
+        beginAtZero: true, ticks: { color: text, callback: v => percent ? pct(v) : fmt(v) },
+        grid: { color: grid }, border: { display: false },
+        title: { display: !!yTitle, text: yTitle, color: text },
+        ...(percent ? { max: 1 } : {}),
+      },
+    },
+  };
+}
+
+function bars(label, data, slot, stack) {
+  return {
+    type: "bar", label, data, stack, backgroundColor: css(`--series-${slot}`),
+    borderColor: css("--surface-1"), borderWidth: { top: 2 }, borderRadius: 4, borderSkipped: "bottom",
+    maxBarThickness: 28,
+  };
+}
+
+function line(label, data, slot, dashed = false) {
+  return {
+    type: "line", label, data, borderColor: css(`--series-${slot}`), backgroundColor: css(`--series-${slot}`),
+    borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, tension: 0, spanGaps: true,
+    borderDash: dashed ? [6, 4] : [],
+  };
+}
+
+function draw(id, config) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), config);
+}
+
+function short(day) { return day ? day.slice(5).split("-").reverse().join(".") : ""; }
+
+function render(data) {
+  const t = data.totals, g = data.guards, daily = data.daily;
+  document.getElementById("stamp").textContent =
+    `${short(data.start)}–${short(data.end)} · ${data.config_version} · обновлено ${new Date(data.generated_at).toLocaleTimeString("ru-RU")}`;
+  const tiles = [
+    ["Активные пользователи", `${fmt(t.active_users)} из ${fmt(t.users)}`],
+    ["Дайджестов за период", fmt(t.digests)],
+    ["Доставлено до 09:00", pct(g.on_time_share.value)],
+    ["Пустые, MVP", pct(g.empty_share_mvp.value)],
+    ["Карточки с аннотацией", pct(g.annotation_cards_share.value)],
+    ["Caps сегодня", `${fmt(t.caps_today)} / ${fmt(t.caps_limit)}`],
+    ["₽ на пользователя в месяц", fmt(g.rub_per_user_month.value, 1)],
+    ["SRM, p", fmt(t.srm_p, 3)],
+  ];
+  document.getElementById("tiles").innerHTML = tiles
+    .map(([name, value]) => `<div class="tile"><span class="muted">${esc(name)}</span><b>${esc(value)}</b></div>`).join("");
+
+  const names = {
+    empty_share_mvp: ["Пустые дайджесты, MVP", pct], disabled_share: ["Отключили бота", pct],
+    rub_per_user_month: ["Расходы LLM, ₽ на пользователя в месяц", v => fmt(v, 1)],
+    annotation_cards_share: ["Карточки с аннотацией вместо пересказа", pct],
+    on_time_share: ["Доставка до 09:00 МСК", pct],
+  };
+  document.getElementById("guards").innerHTML = "<tr><th>Метрика</th><th>Значение</th><th>Порог</th><th>Статус</th></tr>" +
+    Object.entries(names).map(([key, [name, f]]) => {
+      const m = g[key];
+      const state = m.ok === null ? ["na", "–", "нет данных"] : m.ok ? ["ok", "✓", "в норме"] : ["bad", "!", "за порогом"];
+      return `<tr><td>${esc(name)}</td><td>${f(m.value)}</td><td>${m.sign} ${f(m.limit)}</td>
+        <td><span class="status ${state[0]}"><i>${state[1]}</i>${state[2]}</span></td></tr>`;
+    }).join("");
+
+  const labels = daily.map(d => short(d.batch));
+  draw("digests", { data: { labels, datasets: [
+    bars("MVP", daily.map(d => d.mvp), 1, "v"), bars("Бейзлайн", daily.map(d => d.baseline), 2, "v"),
+  ] }, options: { ...baseOptions("дайджесты"), scales: { ...baseOptions("дайджесты").scales,
+    x: { ...baseOptions().scales.x, stacked: true }, y: { ...baseOptions("дайджесты").scales.y, stacked: true } } } });
+  const share = (a, b) => daily.map(d => d[b] ? d[a] / d[b] : null);
+  draw("shares", { data: { labels, datasets: [
+    line("С сохранением", share("with_save", "delivered"), 1),
+    line("Пустые", share("empty", "digests"), 2),
+    line("До 09:00", share("on_time", "digests"), 3),
+  ] }, options: baseOptions("", true) });
+  draw("reactions", { data: { labels, datasets: [
+    line("Сохранения", daily.map(d => d.saves), 1), line("Мимо", daily.map(d => d.skips), 2),
+    line("Переходы", daily.map(d => d.clicks), 3),
+  ] }, options: baseOptions("события") });
+
+  const main = data.positions.filter(p => p.slot === "main").sort((a, b) => a.position - b.position);
+  const explore = data.positions.filter(p => p.slot === "explore");
+  const posLabels = [...main.map(p => `${p.position}`), ...(explore.length ? ["широкий"] : [])];
+  const posValues = [...main.map(p => p.save_share), ...explore.map(p => p.save_share)];
+  const posShown = [...main.map(p => p.shown), ...explore.map(p => p.shown)];
+  draw("positions", { data: { labels: posLabels, datasets: [{ ...bars("Доля сохранений", posValues, 1), stack: undefined }] },
+    options: { ...baseOptions("", true), plugins: { ...baseOptions().plugins, legend: { display: false },
+      tooltip: { callbacks: { label: c => `${pct(c.parsed.y, 1)} из ${fmt(posShown[c.dataIndex])} показов` } } },
+      scales: { ...baseOptions("", true).scales, x: { ...baseOptions().scales.x, ticks: { ...baseOptions().scales.x.ticks, autoSkip: false } },
+        y: { ...baseOptions("", true).scales.y, max: undefined } } } });
+
+  const sums = data.llm.summaries_by_day;
+  draw("summaries", { data: { labels: sums.map(s => short(s.day)), datasets: [
+    bars("Прошли проверки", sums.map(s => s.ok), 1, "s"), bars("Откат", sums.map(s => s.fallback), 2, "s"),
+  ] }, options: { ...baseOptions("статьи"), plugins: { ...baseOptions().plugins, tooltip: { callbacks: {
+      afterBody: items => { const r = sums[items[0].dataIndex].reasons; return Object.entries(r).map(([k, v]) => `${k}: ${v}`); } } } },
+    scales: { ...baseOptions("статьи").scales, x: { ...baseOptions().scales.x, stacked: true }, y: { ...baseOptions("статьи").scales.y, stacked: true } } } });
+
+  const caps = data.llm.caps_by_day;
+  draw("caps", { data: { labels: caps.map(c => short(c.day)), datasets: [
+    { ...bars("Caps", caps.map(c => c.caps), 1), stack: undefined },
+    { ...line("Лимит", caps.map(() => t.caps_limit), 2, true), pointRadius: 0 },
+  ] }, options: baseOptions("Caps") });
+
+  const daily_runs = data.runs.filter(r => r.kind === "daily" && r.ok);
+  const stages = [["fetch_s", "Загрузка"], ["embed_s", "Эмбеддинги"], ["digests_s", "Отбор"], ["summaries_s", "Пересказы"]];
+  draw("runs", { data: { labels: daily_runs.map(r => short(r.batch)), datasets:
+    stages.map(([key, name], i) => bars(name, daily_runs.map(r => r.stages[key] ?? null), i + 1, "r")) },
+    options: { ...baseOptions("секунды"), scales: { ...baseOptions("секунды").scales, x: { ...baseOptions().scales.x, stacked: true },
+      y: { ...baseOptions("секунды").scales.y, stacked: true } } } });
+
+  document.getElementById("stages").innerHTML =
+    "<tr><th>Этап</th><th>Вызовы</th><th>Ошибки</th><th>Вход, ток.</th><th>Выход, ток.</th><th>p50, с</th><th>p95, с</th><th>Caps</th></tr>" +
+    data.llm.stages.map(s => `<tr><td>${esc(s.stage)}</td><td>${fmt(s.calls)}</td><td>${fmt(s.errors)}</td>
+      <td>${fmt(s.input_tokens_mean)}</td><td>${fmt(s.output_tokens_mean)}</td><td>${fmt(s.seconds_p50, 1)}</td>
+      <td>${fmt(s.seconds_p95, 1)}</td><td>${fmt(s.caps)}</td></tr>`).join("");
+
+  const p = data.pilot;
+  document.getElementById("pilot").innerHTML = p.blinded
+    ? `<p>Пилот ослеплен: сравнение вариантов скрыто до конца пилота (3.1), чтобы не остановить его на случайном всплеске.
+       Снять ослепление – <code>PILOT_UNBLIND=true</code> в .env.</p>
+       <p class="muted">Доля дайджестов с сохранением по обоим вариантам вместе</p><div class="big">${pct(p.pooled_with_save_share, 1)}</div>`
+    : `<div class="tiles">
+        <div class="tile"><span class="muted">MVP, доля с сохранением</span><b>${pct(p.rate_mvp, 1)}</b></div>
+        <div class="tile"><span class="muted">Бейзлайн</span><b>${pct(p.rate_baseline, 1)}</b></div>
+        <div class="tile"><span class="muted">Разница, п. п.</span><b>${fmt(p.effect === null ? null : 100 * p.effect, 1)}</b></div>
+        <div class="tile"><span class="muted">90% ДИ, п. п.</span><b>${p.ci_low === null ? "–" : `${fmt(100 * p.ci_low, 1)}…${fmt(100 * p.ci_high, 1)}`}</b></div>
+        <div class="tile"><span class="muted">Перестановочный тест, p</span><b>${fmt(p.p_permutation, 3)}</b></div>
+        <div class="tile"><span class="muted">Пользователей с обоими вариантами</span><b>${fmt(p.users)}</b></div>
+      </div>`;
+
+  document.getElementById("daily").innerHTML =
+    "<tr><th>Пакет</th><th>Дайджесты</th><th>MVP</th><th>Бейзлайн</th><th>SRM p</th><th>Доставлено</th><th>До 09:00</th><th>Пустые</th><th>С сохранением</th><th>Карточки</th><th>С аннотацией</th><th>Сохр.</th><th>Мимо</th><th>Переходы</th></tr>" +
+    daily.slice().reverse().map(d => `<tr><td>${short(d.batch)}</td><td>${d.digests}</td><td>${d.mvp}</td><td>${d.baseline}</td>
+      <td>${fmt(d.srm_p, 2)}</td><td>${d.delivered}</td><td>${d.on_time}</td><td>${d.empty}</td><td>${d.with_save}</td>
+      <td>${d.cards}</td><td>${d.annotation_cards}</td><td>${d.saves}</td><td>${d.skips}</td><td>${d.clicks}</td></tr>`).join("");
+
+  renderOffline(data.offline);
+}
+
+function metricTable(title, rows) {
+  if (!rows) return "";
+  const methods = Object.keys(rows);
+  if (!methods.length) return "";
+  const metrics = Object.keys(rows[methods[0]]);
+  return `<h3 class="muted">${esc(title)}</h3><div class="scroll"><table><tr><th>Отбор</th>${metrics.map(m => `<th>${esc(m)}</th>`).join("")}</tr>` +
+    methods.map(m => `<tr><td>${esc(m)}</td>${metrics.map(k => `<td>${fmt(rows[m][k], 2)}</td>`).join("")}</tr>`).join("") + "</table></div>";
+}
+
+function kv(title, pairs) {
+  const rows = pairs.filter(([, v]) => v !== undefined && v !== null);
+  if (!rows.length) return "";
+  return `<h3 class="muted">${esc(title)}</h3><div class="scroll"><table>` +
+    rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("") + "</table></div>";
+}
+
+function renderOffline(o) {
+  const parts = [];
+  if (o.selection) {
+    parts.push(metricTable("Отбор, дни подбора", o.selection.dev));
+    parts.push(metricTable("Отбор, закрытые дни", o.selection.holdout));
+  }
+  const f = o.fulltext_eval;
+  if (f) parts.push(kv("Этап 3. Полный текст", [
+    ["Статей", f.papers], ["Текст извлечен", pct(f.extracted_share, 0)],
+    ["Источники", Object.entries(f.source_share || {}).map(([k, v]) => `${k} ${pct(v)}`).join(", ")],
+    ["Токенов, медиана / p90", `${fmt(f.tokens_median)} / ${fmt(f.tokens_p90)}`],
+  ]));
+  const s = o.summaries_eval;
+  if (s) parts.push(kv("Этап 4. Пересказы", [
+    ["Статей", s.papers], ["Прошли обе проверки", pct(s.ok_share)],
+    ["Подтверждено утверждений", pct(s.supported_claims_share)],
+    ["Откаты", Object.entries(s.fallback_reasons || {}).map(([k, v]) => `${k}: ${v}`).join(", ") || "нет"],
+    ["Caps на статью, медиана / p90", `${fmt(s.caps_per_paper?.median)} / ${fmt(s.caps_per_paper?.p90)}`],
+    ["₽ на статью, медиана", fmt(s.rub_per_paper?.median, 2)],
+    ["Секунд на статью, медиана / p90", `${fmt(s.seconds_per_paper?.median)} / ${fmt(s.seconds_per_paper?.p90)}`],
+  ]));
+  const j = o.judge_eval;
+  if (j) parts.push(kv("Этап 5. Судья", [
+    ["Полнота на испорченных утверждениях", pct(j.judge?.recall, 0)],
+    ["Полнота второй проверки", pct(j.check_ru?.recall, 0)],
+    ["Ошибок среди принятых (ручная проверка)", j.originals?.error_rate_among_accepted === undefined ? undefined : pct(j.originals.error_rate_among_accepted, 0)],
+  ]));
+  document.getElementById("offline").innerHTML = parts.join("") || '<p class="muted">Отчетов пока нет.</p>';
+}
+
+function schedule() { clearInterval(timer); timer = setInterval(() => load().catch(console.error), 60000); }
+
+document.getElementById("save").onclick = () => { setToken(document.getElementById("token").value); load().catch(e => alert(e.message)); };
+document.getElementById("logout").onclick = () => { setToken(""); show(true); };
+document.getElementById("refresh").onclick = () => load().catch(e => alert(e.message));
+document.getElementById("days").onchange = () => load().catch(e => alert(e.message));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => load().catch(console.error));
+load().catch(e => { show(true); document.getElementById("error").textContent = e.message; });
+schedule();
+</script>
+</body>
+</html>

@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from sqlalchemy import func, select
 
-from digest import service
+from digest import monitoring, service
 from digest.api import digest_out
 from digest.arxiv import Client, digest_batch, fetch_batch
 from digest.config import Settings, get_settings, make_embedder, make_llm
@@ -182,6 +182,42 @@ def send(settings: Settings, batch: date | None) -> int:
     return recorded(settings, "send", batch, work)
 
 
+async def notify(settings: Settings, text: str) -> None:
+    from digest.bot import make_bot
+
+    bot = make_bot(settings)
+    try:
+        await bot.send_message(settings.admin_chat_id, text, parse_mode=None)
+    finally:
+        await bot.session.close()
+
+
+def report(settings: Settings, batch: date | None) -> int:
+    batch = batch or digest_batch()
+    sessions = make_sessions(make_engine(settings.database_url))
+    with sessions() as session:
+        text = monitoring.daily_report(session, settings, batch)
+    print(text)
+    if settings.admin_chat_id:
+        asyncio.run(notify(settings, text))
+    return 0
+
+
+def check(settings: Settings, batch: date | None) -> int:
+    batch = batch or digest_batch()
+    sessions = make_sessions(make_engine(settings.database_url))
+    with sessions() as session:
+        missing = monitoring.undelivered(session, batch)
+    if not missing:
+        print(json.dumps({"batch": str(batch), "undelivered": 0}))
+        return 0
+    text = f"🚨 Пакет {batch:%d.%m}: к 09:05 МСК не доставлено дайджестов – {missing}"
+    print(text)
+    if settings.admin_chat_id:
+        asyncio.run(notify(settings, text))
+    return 1
+
+
 def seed(
     settings: Settings,
     batch: date,
@@ -231,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(prog="digest.jobs")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("daily", "send", "build", "summarize"):
+    for name in ("daily", "send", "build", "summarize", "report", "check"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--batch", type=date.fromisoformat)
     sub.add_parser("init-db")
@@ -259,6 +295,10 @@ def main(argv: list[str] | None = None) -> int:
         return build(settings, args.batch)
     if args.command == "summarize":
         return summarize_cmd(settings, args.batch)
+    if args.command == "report":
+        return report(settings, args.batch)
+    if args.command == "check":
+        return check(settings, args.batch)
     if args.command == "unseed":
         return unseed(settings)
     return seed(settings, args.batch, args.users, args.meta, args.embeddings, args.profile)
