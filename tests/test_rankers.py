@@ -3,7 +3,14 @@ import pandas as pd
 import pytest
 
 from digest.baseline import KeywordRanker
-from digest.evaluation import cross_day, embed_papers, unlabeled_top, with_labels
+from digest.evaluation import (
+    cross_day,
+    digest_summary,
+    embed_papers,
+    sent_digest,
+    unlabeled_top,
+    with_labels,
+)
 from digest.model import EmbeddingRanker, day_threshold, normalize, select_digest
 from digest.profile import Profile
 
@@ -114,3 +121,21 @@ def test_cross_day_picks_on_one_day_and_reports_other():
     assert result.set_index("подбор").loc["d1", "выбран"] == "m1"
     assert result.set_index("подбор").loc["d1", "Recall@50"] == 0.5
     assert result.set_index("подбор").loc["d2", "выбран"] == "m2"
+
+
+def test_sent_digest_marks_main_and_explore_slots():
+    frame = pd.DataFrame(
+        {
+            "day": ["d1"] * 60,
+            "id": [f"p{i}" for i in range(60)],
+            "score": np.linspace(1.0, 0.0, 60),
+            "label": [1] * 3 + [0] * 57,
+            "labeled": [True] * 10 + [False] * 50,
+        }
+    )
+    sent = sent_digest(frame, "score", percentile=0.95, floor=0.0)
+    assert sent["слот"].tolist() == ["основное"] * 3 + ["широкий отбор"]
+    summary = digest_summary(sent, ["d1"]).loc["d1"]
+    assert summary["точность основных"] == 1.0 and summary["основных"] == 3
+    baseline = sent_digest(frame.assign(score=[2.0] * 2 + [0.0] * 58), "score")
+    assert sorted(baseline["id"]) == ["p0", "p1"]

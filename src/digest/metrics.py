@@ -69,9 +69,10 @@ def bootstrap(
     days = [part for _, part in frame.groupby("day")]
     draws = []
     for _ in range(n_boot):
-        resampled = pd.concat(
-            part.iloc[rng.integers(0, len(part), len(part))] for part in days
-        ).reset_index(drop=True)
+        picked = rng.integers(0, len(days), len(days))
+        resampled = pd.concat(days[d].assign(day=f"{n}") for n, d in enumerate(picked)).reset_index(
+            drop=True
+        )
         draws.append(evaluate(resampled, score, lenient))
     draws = pd.DataFrame(draws)
     alpha = (1 - level) / 2

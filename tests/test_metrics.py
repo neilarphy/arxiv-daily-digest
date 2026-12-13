@@ -2,7 +2,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from digest.metrics import DISCOUNTS, day_metrics, evaluate, evaluate_days, rank_day, relevance
+from digest.metrics import (
+    DISCOUNTS,
+    bootstrap,
+    day_metrics,
+    evaluate,
+    evaluate_days,
+    rank_day,
+    relevance,
+)
 
 
 def test_precision_and_hitrate():
@@ -65,3 +73,14 @@ def test_evaluate_averages_days():
     per_day = evaluate_days(frame, "score")
     assert per_day.loc["a", "HitRate@5"] == 1.0 and per_day.loc["b", "HitRate@5"] == 0.0
     assert evaluate(frame, "score")["HitRate@5"] == pytest.approx(0.5)
+
+
+def test_bootstrap_resamples_whole_days():
+    rows = []
+    for day, labels in (("d1", [1, 0, 0, 0, 0, 0]), ("d2", [0, 0, 0, 0, 0, 0])):
+        for i, label in enumerate(labels):
+            rows.append({"day": day, "score": -i, "label": label, "in_sample": True})
+    frame = pd.DataFrame(rows)
+    ci = bootstrap(frame, "score", n_boot=200)
+    assert ci.loc["Precision@5", "оценка"] == pytest.approx(0.1)
+    assert 0.0 <= ci.loc["Precision@5", "низ"] <= ci.loc["Precision@5", "верх"] <= 0.2

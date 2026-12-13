@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from digest.metrics import METRICS, evaluate_days, rank_day
-from digest.model import Embedder, normalize
+from digest.model import Embedder, day_threshold, normalize, select_digest
 from digest.preprocess import prepare
 
 
@@ -110,3 +110,55 @@ def cross_day(table: pd.DataFrame, speed: dict[str, float] | None = None) -> pd.
                     | table.loc[(best, check_day)].to_dict()
                 )
     return pd.DataFrame(rows)
+
+
+def sent_digest(
+    frame: pd.DataFrame,
+    score: str,
+    percentile: float | None = None,
+    floor: float | None = None,
+    k: int = 5,
+    explore_depth: int = 50,
+    seed: int = 0,
+) -> pd.DataFrame:
+    rows = []
+    for day, part in frame.groupby("day"):
+        scores = part[score].to_numpy()
+        if percentile is None:
+            picked = [int(i) for i in rank_day(scores, seed)[:k] if scores[i] > 0]
+            slots = ["основное"] * len(picked)
+        else:
+            threshold = day_threshold(scores, percentile, floor)
+            picked = select_digest(scores, k, threshold, True, explore_depth, seed)
+            main = len(select_digest(scores, k - 1, threshold, explore=False))
+            slots = ["основное"] * main + ["широкий отбор"] * (len(picked) - main)
+        for position, (i, slot) in enumerate(zip(picked, slots, strict=True), start=1):
+            rows.append(
+                {
+                    "день": day,
+                    "позиция": position,
+                    "слот": slot,
+                    "id": part["id"].iloc[i],
+                    "label": int(part["label"].iloc[i]),
+                    "размечена": bool(part["labeled"].iloc[i]),
+                }
+            )
+    return pd.DataFrame(rows, columns=["день", "позиция", "слот", "id", "label", "размечена"])
+
+
+def digest_summary(sent: pd.DataFrame, days: list[str]) -> pd.DataFrame:
+    rows = {}
+    for day in days:
+        part = sent[sent["день"] == day]
+        main = part[part["слот"] == "основное"]
+        wide = part[part["слот"] == "широкий отбор"]
+        rows[day] = {
+            "отправлено": len(part),
+            "основных": len(main),
+            "релевантных среди основных": int((main["label"] == 1).sum()),
+            "точность основных": (main["label"] == 1).mean() if len(main) else np.nan,
+            "широкий отбор релевантен": int((wide["label"] == 1).sum()),
+            "неразмеченных": int((~part["размечена"]).sum()),
+            "есть релевантная": bool((part["label"] == 1).any()),
+        }
+    return pd.DataFrame(rows).T
