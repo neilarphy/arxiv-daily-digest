@@ -54,6 +54,8 @@ class ItemOut(BaseModel):
     url: str
     arxiv_url: str
     reaction: str | None = None
+    summary: str | None = None
+    summary_status: str | None = None
 
 
 class DigestOut(BaseModel):
@@ -132,6 +134,8 @@ def item_out(impression: Impression, public_url: str) -> ItemOut:
         url=f"{public_url.rstrip('/')}/r/{impression.id}",
         arxiv_url=f"https://arxiv.org/abs/{paper.id}",
         reaction=impression.reaction.action if impression.reaction else None,
+        summary=paper.summary.text if paper.summary and paper.summary.status == "ok" else None,
+        summary_status=paper.summary.status if paper.summary else None,
     )
 
 

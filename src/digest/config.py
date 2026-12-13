@@ -4,7 +4,9 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from digest.llm import ChatClient
 from digest.model import FastEmbedder
+from digest.prompts import PROMPT_VERSION
 
 
 class Settings(BaseSettings):
@@ -27,6 +29,14 @@ class Settings(BaseSettings):
     beta: float = 0.5
     gamma: float = 0.1
     config_version: str = "mvp-1"
+    bothub_api_key: str = ""
+    llm_base_url: str = "https://bothub.chat/api/v2/openai/v1"
+    llm_model: str = "claude-haiku-5.5"
+    llm_caps_per_input: float = 0.07
+    llm_caps_per_output: float = 0.34
+    llm_reasoning_effort: str | None = "none"
+    daily_caps_limit: float = 250_000
+    fulltext_cache: str = "data/raw/fulltext"
 
 
 def make_embedder(settings: Settings) -> FastEmbedder:
@@ -34,6 +44,18 @@ def make_embedder(settings: Settings) -> FastEmbedder:
         settings.embedding_model,
         cache_dir=settings.embedding_cache,
         threads=settings.embedding_threads,
+    )
+
+
+def make_llm(settings: Settings) -> ChatClient:
+    return ChatClient(
+        settings.llm_base_url,
+        settings.bothub_api_key,
+        settings.llm_model,
+        PROMPT_VERSION,
+        settings.llm_caps_per_input,
+        settings.llm_caps_per_output,
+        reasoning_effort=settings.llm_reasoning_effort,
     )
 
 

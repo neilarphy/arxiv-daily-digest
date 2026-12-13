@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
@@ -13,11 +13,26 @@ from sqlalchemy.orm import Session, selectinload
 
 from digest.baseline import KeywordRanker
 from digest.config import Settings
-from digest.db import Click, Digest, Impression, Paper, Reaction, User, from_bytes, to_bytes
+from digest.db import (
+    Click,
+    Digest,
+    Impression,
+    LLMCall,
+    Paper,
+    PaperSummary,
+    Reaction,
+    User,
+    from_bytes,
+    to_bytes,
+)
+from digest.fulltext import FullText
+from digest.llm import LLM
 from digest.metrics import rank_day
 from digest.model import Embedder, EmbeddingRanker, day_threshold, normalize, select_digest
 from digest.preprocess import clean_text
 from digest.profile import Profile
+from digest.prompts import PROMPT_VERSION
+from digest.summarize import summarize
 
 VARIANTS = ("mvp", "baseline")
 ACTIONS = ("save", "skip")
@@ -158,7 +173,9 @@ def find_digest(session: Session, user_id: int, batch: date) -> Digest | None:
         select(Digest)
         .where(Digest.user_id == user_id, Digest.batch == batch)
         .options(
-            selectinload(Digest.impressions).selectinload(Impression.paper),
+            selectinload(Digest.impressions)
+            .selectinload(Impression.paper)
+            .selectinload(Paper.summary),
             selectinload(Digest.impressions).selectinload(Impression.reaction),
         )
     )
@@ -281,3 +298,78 @@ def pending_digests(session: Session, batch: date) -> list[Digest]:
 def mark_delivered(session: Session, digest: Digest) -> None:
     digest.delivered_at = datetime.now(UTC)
     session.commit()
+
+
+def caps_spent_today(session: Session) -> float:
+    today = datetime.now(UTC).date()
+    calls = session.scalars(select(LLMCall.caps).where(func.date(LLMCall.created_at) == today))
+    return float(sum(calls))
+
+
+def summarize_batch(
+    session: Session,
+    batch: date,
+    llm: LLM,
+    embedder: Embedder,
+    fetch: Callable[[str], FullText | None],
+    caps_limit: float,
+) -> dict[str, float]:
+    paper_ids = session.scalars(
+        select(Impression.paper_id)
+        .join(Digest)
+        .join(User)
+        .where(Digest.batch == batch, User.status == "active")
+        .distinct()
+    ).all()
+    counts = {"ok": 0, "fallback": 0, "skipped_budget": 0, "cached": 0, "caps": 0.0}
+    spent = caps_spent_today(session)
+    for paper_id in sorted(paper_ids):
+        if session.get(PaperSummary, paper_id) is not None:
+            counts["cached"] += 1
+            continue
+        if spent >= caps_limit:
+            counts["skipped_budget"] += 1
+            continue
+        paper = session.get(Paper, paper_id)
+        result = summarize(
+            {"title": paper.title, "abstract": paper.abstract}, fetch(paper_id), llm, embedder
+        )
+        session.add(
+            PaperSummary(
+                paper_id=paper_id,
+                status=result.status,
+                reason=result.reason,
+                text=result.text,
+                source=result.source,
+                claims=result.claims,
+                verdicts={str(k): v for k, v in result.verdicts.items()},
+                model=llm.model,
+                prompt_version=PROMPT_VERSION,
+                input_tokens=result.input_tokens,
+                output_tokens=result.output_tokens,
+                caps=result.caps,
+                cost_usd=result.cost_usd,
+                seconds=result.seconds,
+            )
+        )
+        session.add_all(
+            LLMCall(
+                paper_id=paper_id,
+                stage=c.stage,
+                model=c.model,
+                prompt_version=c.prompt_version,
+                input_tokens=c.input_tokens,
+                output_tokens=c.output_tokens,
+                caps=c.caps,
+                cost_usd=c.cost_usd,
+                seconds=c.seconds,
+                ok=c.ok,
+                error=c.error,
+            )
+            for c in result.calls
+        )
+        session.commit()
+        spent += result.caps
+        counts[result.status] += 1
+        counts["caps"] += result.caps
+    return counts

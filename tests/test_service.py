@@ -124,3 +124,26 @@ def test_pending_digests_skip_paused_and_delivered(session, embedder, settings):
     assert service.pending_digests(session, BATCH) == []
     service.set_status(session, user.id, "paused")
     assert service.build_all(session, data, settings)["digests"] == 0
+
+
+def test_summarize_batch_stores_reuses_and_respects_budget(session, embedder, settings):
+    from test_summarize import RU, TEXT, FakeLLM, check, claims, verdicts
+
+    from digest.db import LLMCall, PaperSummary
+
+    user, data = ready(session, embedder, settings)
+    digest = service.build_digest(session, data, user, settings)
+    papers = len(digest.impressions)
+    replies = []
+    for _ in range(papers):
+        replies += [claims(), verdicts(), RU, check()]
+    llm = FakeLLM(replies)
+    counts = service.summarize_batch(session, BATCH, llm, embedder, lambda pid: TEXT, 1e9)
+    assert counts["ok"] == papers and count(session, PaperSummary) == papers
+    assert count(session, LLMCall) == 4 * papers
+    again = service.summarize_batch(session, BATCH, FakeLLM([]), embedder, lambda pid: TEXT, 1e9)
+    assert again["cached"] == papers and again["ok"] == 0
+    session.query(PaperSummary).delete()
+    session.commit()
+    tight = service.summarize_batch(session, BATCH, FakeLLM([]), embedder, lambda pid: TEXT, 0)
+    assert tight["skipped_budget"] == papers

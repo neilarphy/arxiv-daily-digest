@@ -6,7 +6,15 @@ from conftest import make_papers
 
 from digest import service
 from digest.api import create_app
-from digest.bot import Api, ApiError, card_keyboard, card_text, overview_keyboard, overview_text
+from digest.bot import (
+    Api,
+    ApiError,
+    body_text,
+    card_keyboard,
+    card_text,
+    overview_keyboard,
+    overview_text,
+)
 
 ITEM = {
     "impression_id": 7,
@@ -81,3 +89,11 @@ def test_api_client_against_service(settings, embedder, sessions):
 
     saved, status = asyncio.run(scenario())
     assert len(saved) == 1 and status == 404
+
+
+def test_card_body_shows_summary_or_marked_abstract():
+    ok = body_text(ITEM | {"summary": "Кратко <b>", "summary_status": "ok"})
+    assert ok.startswith("<i>Пересказ, проверен по тексту статьи:</i>") and "&lt;b&gt;" in ok
+    fallback = body_text(ITEM | {"summary": None, "summary_status": "fallback"})
+    assert "пересказ не прошел проверку" in fallback
+    assert body_text(ITEM).startswith("<i>Аннотация:</i>")

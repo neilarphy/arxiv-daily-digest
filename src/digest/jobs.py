@@ -17,8 +17,9 @@ from sqlalchemy import func, select
 from digest import service
 from digest.api import digest_out
 from digest.arxiv import Client, digest_batch, fetch_batch
-from digest.config import Settings, get_settings, make_embedder
+from digest.config import Settings, get_settings, make_embedder, make_llm
 from digest.db import Paper, User, make_engine, make_sessions, to_bytes
+from digest.fulltext import fetch_fulltext
 from digest.model import EmbeddingRanker, normalize
 from digest.preprocess import prepare
 from digest.profile import Profile
@@ -48,10 +49,13 @@ def daily(settings: Settings, batch: date | None) -> int:
     if papers.empty:
         print(json.dumps({"batch": str(batch), "papers": 0, "error": "пакет пуст"}))
         return 1
+    embedder = make_embedder(settings)
     with sessions() as session:
-        added = service.ingest(session, make_embedder(settings), papers)
+        added = service.ingest(session, embedder, papers)
         embedded = time.perf_counter()
         counts = service.build_all(session, service.load_batch(session, batch), settings)
+        built = time.perf_counter()
+        summaries = run_summaries(settings, session, batch, embedder)
     finished = time.perf_counter()
     reload_api(settings)
     report = {
@@ -60,10 +64,48 @@ def daily(settings: Settings, batch: date | None) -> int:
         "added": added,
         "fetch_s": round(fetched - started, 1),
         "embed_s": round(embedded - fetched, 1),
-        "digests_s": round(finished - embedded, 1),
+        "digests_s": round(built - embedded, 1),
+        "summaries_s": round(finished - built, 1),
         **counts,
+        "summaries": summaries,
     }
     print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
+def run_summaries(settings: Settings, session, batch: date, embedder) -> dict:
+    if not settings.bothub_api_key:
+        return {"skipped": "нет BOTHUB_API_KEY"}
+    client = Client()
+    cache = ROOT / settings.fulltext_cache
+
+    def fetch(paper_id: str):
+        return fetch_fulltext(client, paper_id, cache)
+
+    return service.summarize_batch(
+        session, batch, make_llm(settings), embedder, fetch, settings.daily_caps_limit
+    )
+
+
+def summarize_cmd(settings: Settings, batch: date | None) -> int:
+    sessions = make_sessions(make_engine(settings.database_url))
+    with sessions() as session:
+        batch = batch or service.latest_batch(session)
+        started = time.perf_counter()
+        counts = run_summaries(settings, session, batch, make_embedder(settings))
+    report = {"batch": str(batch), **counts, "seconds": round(time.perf_counter() - started, 1)}
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
+def unseed(settings: Settings) -> int:
+    sessions = make_sessions(make_engine(settings.database_url))
+    with sessions() as session:
+        users = session.scalars(select(User).where(User.id >= SEED_BASE)).all()
+        for user in users:
+            session.delete(user)
+        session.commit()
+    print(json.dumps({"deleted_users": len(users)}))
     return 0
 
 
@@ -159,10 +201,11 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(prog="digest.jobs")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("daily", "send", "build"):
+    for name in ("daily", "send", "build", "summarize"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--batch", type=date.fromisoformat)
     sub.add_parser("init-db")
+    sub.add_parser("unseed")
     seed_cmd = sub.add_parser("seed")
     seed_cmd.add_argument("--batch", type=date.fromisoformat, default=date(2026, 9, 28))
     seed_cmd.add_argument("--users", type=int, default=1000)
@@ -184,6 +227,10 @@ def main(argv: list[str] | None = None) -> int:
         return send(settings, args.batch)
     if args.command == "build":
         return build(settings, args.batch)
+    if args.command == "summarize":
+        return summarize_cmd(settings, args.batch)
+    if args.command == "unseed":
+        return unseed(settings)
     return seed(settings, args.batch, args.users, args.meta, args.embeddings, args.profile)
 
 

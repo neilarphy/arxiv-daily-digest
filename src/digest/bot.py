@@ -128,6 +128,15 @@ def overview_keyboard(digest: dict) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[buttons])
 
 
+def body_text(item: dict) -> str:
+    if item.get("summary_status") == "ok" and item.get("summary"):
+        return f"<i>Пересказ, проверен по тексту статьи:</i>\n{html.escape(item['summary'])}"
+    label = "Аннотация"
+    if item.get("summary_status") == "fallback":
+        label = "Аннотация (пересказ не прошел проверку)"
+    return f"<i>{label}:</i>\n{html.escape(short(item['abstract'], ABSTRACT_LIMIT))}"
+
+
 def card_text(item: dict, total: int) -> str:
     authors = item["authors"][:3]
     byline = ", ".join(authors) + (" и др." if len(item["authors"]) > 3 else "")
@@ -136,7 +145,7 @@ def card_text(item: dict, total: int) -> str:
     return (
         f"<b>{item['position']}/{total}. {html.escape(item['title'])}</b>\n"
         f"{html.escape(byline)}{mark}\n\n"
-        f"<i>Аннотация:</i>\n{html.escape(short(item['abstract'], ABSTRACT_LIMIT))}\n\n"
+        f"{body_text(item)}\n\n"
         f'<a href="{html.escape(link)}">Открыть на arXiv</a>'
     )
 
