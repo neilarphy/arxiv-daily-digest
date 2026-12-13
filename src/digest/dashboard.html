@@ -208,7 +208,7 @@ function baseOptions(yTitle, percent = false) {
     scales: {
       x: { ticks: { color: text, maxRotation: 0, autoSkipPadding: 12 }, grid: { display: false }, border: { color: grid } },
       y: {
-        beginAtZero: true, ticks: { color: text, callback: v => percent ? pct(v) : fmt(v) },
+        beginAtZero: true, ticks: { color: text, precision: percent ? undefined : 0, callback: v => percent ? pct(v) : fmt(v) },
         grid: { color: grid }, border: { display: false },
         title: { display: !!yTitle, text: yTitle, color: text },
         ...(percent ? { max: 1 } : {}),
