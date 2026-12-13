@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Разметка gold-набора</title>
+<style>
+:root {
+  --bg: #f7f6f2; --card: #ffffff; --ink: #1f1e1b; --muted: #6b6a65; --line: #e3e1da;
+  --yes: #1baf7a; --no: #d9534f; --unsure: #e0a020; --accent: #2a78d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161614; --card: #201f1c; --ink: #ecebe6; --muted: #9b9a94; --line: #34332e;
+    --accent: #6aa5ee;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line);
+  padding: 12px 16px; z-index: 2; }
+.bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; max-width: 900px;
+  margin: 0 auto; }
+select, button { font: inherit; color: inherit; }
+select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.progress { flex: 1; min-width: 160px; height: 8px; background: var(--line); border-radius: 4px;
+  overflow: hidden; }
+.progress > div { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+.count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+main { max-width: 900px; margin: 0 auto; padding: 16px; }
+details { color: var(--muted); margin-bottom: 12px; }
+details p { margin: 6px 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+.meta { color: var(--muted); font-size: 14px; display: flex; gap: 12px; flex-wrap: wrap; }
+.meta a { color: var(--accent); }
+h1 { font-size: 21px; line-height: 1.35; margin: 10px 0 12px; }
+.abstract { white-space: pre-wrap; }
+.state { margin-top: 12px; font-weight: 600; min-height: 1.5em; }
+.actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+.actions button { padding: 14px 8px; border-radius: 10px; border: 2px solid var(--line);
+  background: var(--card); cursor: pointer; font-weight: 600; }
+.actions button.on { color: #fff; }
+#yes.on { background: var(--yes); border-color: var(--yes); }
+#no.on { background: var(--no); border-color: var(--no); }
+#unsure.on { background: var(--unsure); border-color: var(--unsure); }
+.nav { display: flex; justify-content: space-between; margin-top: 12px; gap: 10px; }
+.nav button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); cursor: pointer; }
+.keys { color: var(--muted); font-size: 13px; margin-top: 14px; }
+kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 12px; }
+.done { text-align: center; padding: 40px 16px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <select id="set"></select>
+    <div class="progress"><div id="fill"></div></div>
+    <span class="count" id="count"></span>
+  </div>
+</header>
+<main>
+  <details>
+    <summary>Критерий релевантности</summary>
+    <p id="criterion"></p>
+    <p id="description"></p>
+  </details>
+  <div id="view"></div>
+  <p class="keys"><kbd>Y</kbd> релевантна · <kbd>N</kbd> нет · <kbd>U</kbd> или <kbd>?</kbd> не уверен ·
+  <kbd>←</kbd> <kbd>→</kbd> листать · <kbd>Del</kbd> снять метку. Каждая метка сразу сохраняется в CSV.</p>
+</main>
+<script>
+const LABELS = { 1: "Релевантна", 0: "Нет", "-1": "Не уверен" };
+let items = [], pos = 0, setKey = null;
+
+async function getJSON(url, options) {
+  const res = await fetch(url, options);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function loadSets() {
+  const info = await getJSON("/api/sets");
+  document.getElementById("criterion").textContent = info.criterion;
+  document.getElementById("description").textContent = "Профиль: " + info.description;
+  const select = document.getElementById("set");
+  select.innerHTML = "";
+  for (const s of info.sets) {
+    const opt = document.createElement("option");
+    opt.value = s.key;
+    opt.textContent = `${s.title} (${s.done}/${s.total})`;
+    select.appendChild(opt);
+  }
+  if (setKey && info.sets.some(s => s.key === setKey)) select.value = setKey;
+  return info;
+}
+
+async function openSet(key) {
+  setKey = key;
+  items = await getJSON(`/api/sets/${key}`);
+  const next = items.findIndex(i => i.label === null);
+  pos = next === -1 ? items.length : next;
+  render();
+}
+
+function progress() {
+  const done = items.filter(i => i.label !== null).length;
+  document.getElementById("fill").style.width = items.length ? (100 * done / items.length) + "%" : "0";
+  document.getElementById("count").textContent = `${done} / ${items.length}`;
+}
+
+function render() {
+  progress();
+  const view = document.getElementById("view");
+  if (pos >= items.length) {
+    const left = items.filter(i => i.label === null).length;
+    view.innerHTML = "";
+    const box = document.createElement("div");
+    box.className = "card done";
+    box.textContent = left ? `Осталось без метки: ${left}. Листайте стрелками назад.` : "Набор размечен полностью.";
+    view.appendChild(box);
+    return;
+  }
+  const item = items[pos];
+  view.innerHTML = `
+    <div class="card">
+      <div class="meta"><span>${pos + 1} из ${items.length}</span><span id="cat"></span><span id="day"></span>
+        <a id="link" target="_blank" rel="noopener"></a></div>
+      <h1 id="title"></h1>
+      <div class="abstract" id="abstract"></div>
+      <div class="state" id="state"></div>
+      <div class="actions">
+        <button id="yes">Релевантна (Y)</button>
+        <button id="no">Нет (N)</button>
+        <button id="unsure">Не уверен (U)</button>
+      </div>
+      <div class="nav">
+        <button id="prev">← Назад</button>
+        <button id="next">Вперед →</button>
+      </div>
+    </div>`;
+  document.getElementById("cat").textContent = item.category;
+  document.getElementById("day").textContent = item.day;
+  const link = document.getElementById("link");
+  link.href = `https://arxiv.org/abs/${item.id}`;
+  link.textContent = item.id;
+  document.getElementById("title").textContent = item.title;
+  document.getElementById("abstract").textContent = item.abstract;
+  document.getElementById("state").textContent = item.label === null ? "" : "Метка: " + LABELS[item.label];
+  for (const [id, value] of [["yes", 1], ["no", 0], ["unsure", -1]]) {
+    const button = document.getElementById(id);
+    button.classList.toggle("on", item.label === value);
+    button.onclick = () => mark(value);
+  }
+  document.getElementById("prev").onclick = () => move(-1);
+  document.getElementById("next").onclick = () => move(1);
+}
+
+function move(step) {
+  pos = Math.min(Math.max(pos + step, 0), items.length);
+  render();
+}
+
+async function mark(value) {
+  if (pos >= items.length) return;
+  const item = items[pos];
+  try {
+    await getJSON(`/api/sets/${setKey}/labels`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: item.id, label: value }),
+    });
+  } catch (err) {
+    alert("Не сохранилось: " + err.message);
+    return;
+  }
+  item.label = value;
+  if (value === null) { render(); loadSets(); return; }
+  const next = items.findIndex((i, n) => n > pos && i.label === null);
+  pos = next === -1 ? items.length : next;
+  render();
+  loadSets();
+}
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT") return;
+  const k = e.key.toLowerCase();
+  if (k === "y" || k === "н") mark(1);
+  else if (k === "n" || k === "т") mark(0);
+  else if (k === "u" || k === "?" || k === "г" || k === ",") mark(-1);
+  else if (k === "arrowleft") move(-1);
+  else if (k === "arrowright") move(1);
+  else if (k === "delete" || k === "backspace") mark(null);
+});
+
+document.getElementById("set").addEventListener("change", e => openSet(e.target.value));
+loadSets().then(info => { if (info.sets.length) openSet(info.sets[0].key); });
+</script>
+</body>
+</html>

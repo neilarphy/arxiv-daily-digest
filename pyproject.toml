@@ -5,6 +5,7 @@ version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
     "aiogram>=3.34.0",
+    "beautifulsoup4>=4.15.0",
     "fastapi>=0.165.2",
     "fastembed>=0.9.1",
     "feedparser>=6.0.14",
@@ -14,7 +15,10 @@ dependencies = [
     "psycopg[binary]>=3.3.9",
     "pyarrow>=26.0.0",
     "pydantic-settings>=2.16.4",
+    "pymupdf>=2.2",
     "sqlalchemy>=2.1.10",
+    "tiktoken>=0.14.0",
+    "truststore>=0.10.5",
     "uvicorn[standard]>=0.55.0",
 ]
 
@@ -25,13 +29,10 @@ dev = [
     "ruff>=0.17.2",
 ]
 eda = [
-    "beautifulsoup4>=4.15.0",
     "ipykernel>=7.4.0",
     "matplotlib>=3.11.2",
     "nbconvert>=7.17.2",
     "nbformat>=5.11.1",
-    "pymupdf>=2.0",
-    "tiktoken>=0.14.0",
 ]
 load = [
     "locust>=2.48.0",
