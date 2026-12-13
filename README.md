@@ -62,13 +62,14 @@ flowchart LR
 - [x] EDA arXiv и этапы решения задачи (раздел 2.3 дизайн-документа)
 - [x] Бейзлайн и модель отбора, офлайн-оценка на gold-наборе и закрытых днях; план пилота (раздел 3)
 - [x] Инференс: сервис отбора (API), ежедневный прогон, Telegram-бот, нагрузочное тестирование (раздел 4)
-- [ ] MVP: пересказы и пилот на пользователях
-- [ ] Пересказы с проверкой соответствия тексту
+- [x] Пересказы с проверкой соответствия тексту: полный текст, утверждения, LLM-судья, русский пересказ, вторая проверка, откат на аннотацию
+- [x] Мониторинг: дашборд, ежедневный отчет и алерт автору, анализ пилота
+- [ ] Ручная разметка автора и перекалибровка порога
 - [ ] Обучение ранжирования на реакциях, офлайн-оценка
 - [ ] Пилот на нескольких пользователях
 - [ ] Комиксы по статьям (следующий этап, если позволит экономика)
 
-## Стек (планируемый)
+## Стек
 
 Python 3.13, arXiv API, модель эмбеддингов для текста, PostgreSQL, aiogram для Telegram-бота, LLM через API [BotHub](https://bothub.chat/), Docker, собственный сервер.
 
@@ -79,16 +80,19 @@ Python 3.13, arXiv API, модель эмбеддингов для текста,
 ```
 docs/                     дизайн-документ
 src/digest/               отбор статей: предобработка, бейзлайн, MVP, метрики, офлайн-оценка;
-                          сервис: api.py, service.py, db.py, jobs.py, bot.py, arxiv.py, config.py
+                          сервис: api.py, service.py, db.py, jobs.py, bot.py, arxiv.py, config.py;
+                          пересказ: fulltext.py, llm.py, prompts.py, summarize.py;
+                          мониторинг: monitoring.py, dashboard.html, simulation.py
 tests/                    тесты pytest для src/digest
 loadtest/                 нагрузочное тестирование: сценарии locust, прогон, замер пакетной части
 deploy/                   cron и nginx для сервера
 Dockerfile, docker-compose.yml  образ и сервисы: postgres, api, bot, jobs
-scripts/                  сбор данных arXiv и разметка gold-набора
+scripts/                  сбор данных arXiv, стенд разметки, оценки этапов 3–5, анализ пилота
 notebooks/                01 – EDA, 02 – подбор и проверка бейзлайна и MVP
 reports/figures/          графики, сохраняются при выполнении ноутбуков
 reports/selection/        итоговые цифры отбора (results.json)
 reports/load/             результаты нагрузочного тестирования (CSV locust, summary.json, batch.json)
+reports/summaries/        оценки этапов 3–5: полный текст, пересказы, судья; выборки для ручной проверки
 data/processed/           производные таблицы EDA (сырые выгрузки в data/raw/ не коммитятся)
 data/gold/                gold-набор дней подбора: выборка, пулинг, разметка, профиль интересов
 data/gold/holdout/        закрытый набор 09–10.11: выборка и разметка
@@ -154,6 +158,24 @@ uv run uvicorn --factory digest.api:create_app  # API, документация 
 uv run python -m digest.jobs daily --batch 2026-12-03  # сбор пакета анонса, эмбеддинги, дайджесты
 uv run python -m digest.bot                     # бот: /start, /digest, /saved, /pause, /resume, /delete
 uv run python -m digest.jobs send               # рассылка дайджестов пакета
+uv run python -m digest.jobs summarize --batch 2026-12-10  # пересказы отдельно от daily (нужен BOTHUB_API_KEY)
+uv run python -m digest.jobs report             # отчет автору в Telegram (ADMIN_CHAT_ID)
+uv run python -m digest.jobs check              # алерт о недоставленных дайджестах
+```
+
+Дашборд – http://localhost:8000/dashboard, токен – `ADMIN_TOKEN` из `.env`. Сравнение вариантов скрыто, пока `PILOT_UNBLIND=false`.
+
+### Разметка, пересказы и мониторинг
+
+```bash
+uv run python scripts/label_assist.py           # русские пересказы аннотаций и рисунки для стенда разметки
+uv run python scripts/label_web.py              # стенд разметки на http://localhost:8010: отбор, утверждения, аудит пересказов
+uv run python scripts/eval_fulltext.py          # этап 3: полный текст на выборке EDA
+uv run python scripts/eval_summaries.py         # этап 4: пересказы 40 статей, ~90 тыс. Caps
+uv run python scripts/judge_eval.py             # этап 5: испорченные утверждения и пересказы
+uv run python scripts/judge_eval.py --labels-only  # пересчет по ручной проверке утверждений
+uv run python scripts/simulate_pilot.py --lift 0.08  # синтетический пилот в data/demo/pilot.db
+uv run python scripts/pilot_report.py --db sqlite:///data/demo/pilot.db --start 2026-11-01 --end 2026-12-13 --unblind
 ```
 
 На сервере: `POSTGRES_PASSWORD=... docker compose up -d --build`, расписание задач – `deploy/crontab`, внешний доступ только к редиректу – `deploy/nginx.conf`.

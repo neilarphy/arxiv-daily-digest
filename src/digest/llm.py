@@ -11,6 +11,7 @@ import httpx
 import truststore
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.M)
+_ESCAPES = re.compile(r'\\\\|\\(?=u(?![0-9a-fA-F]{4}))|\\(?!["\\/bfnrtu])')
 
 
 class LLMError(RuntimeError):
@@ -42,10 +43,16 @@ def parse_json(content: str) -> dict:
     start, end = text.find("{"), text.rfind("}")
     if start == -1 or end <= start:
         raise LLMError("в ответе нет JSON")
+    raw = text[start : end + 1]
     try:
-        data = json.loads(text[start : end + 1])
+        data = json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise LLMError(f"невалидный JSON: {exc}") from exc
+        try:
+            data = json.loads(
+                _ESCAPES.sub(lambda m: m.group(0) if m.group(0) == "\\\\" else "\\\\", raw)
+            )
+        except json.JSONDecodeError:
+            raise LLMError(f"невалидный JSON: {exc}") from exc
     if not isinstance(data, dict):
         raise LLMError("ответ не объект")
     return data

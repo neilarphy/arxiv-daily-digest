@@ -1,0 +1,355 @@
+{
+ "model": "claude-haiku-5.5",
+ "prompt_version": "v3",
+ "judge": {
+  "papers": 10,
+  "corrupted": 35,
+  "detected": 31,
+  "recall": 0.886,
+  "recall_by_kind": {
+   "number": 0.941,
+   "name": 0.833
+  }
+ },
+ "check_ru": {
+  "summaries": 10,
+  "detected": 10,
+  "recall": 1.0,
+  "false_alarms": 1
+ },
+ "originals": {
+  "labeled": 0
+ },
+ "caps": 4778.1,
+ "items": {
+  "judge": [
+   {
+    "id": "2609.19820",
+    "kind": "number",
+    "original": "Curvature predicted where boundary saturation bites (rank correlation 0.90, p=0.037) but interior steering precision was curvature-independent, with slopes 0.99 to 1.00.",
+    "text": "Curvature predicted where boundary saturation bites (rank correlation 0.90, p=0.037) but interior steering precision was curvature-independent, with slopes 0.99 to 0.60.",
+    "detected": false
+   },
+   {
+    "id": "2609.19820",
+    "kind": "number",
+    "original": "Steering followed the reach-weighted I-projection of the reference, with regression slope 0.969 and mean residual 0.012 over 75 reference configurations.",
+    "text": "Steering followed the reach-weighted I-projection of the reference, with regression slope 0.581 and mean residual 0.012 over 75 reference configurations.",
+    "detected": true
+   },
+   {
+    "id": "2609.19820",
+    "kind": "name",
+    "original": "Anchoring the reference at a target member and refining steers self-play to that member with mean coordinate error 0.007, TOST-equivalent within plus or minus 0.05.",
+    "text": "Anchoring the reference at a target member and refining steers self-play to that member with mean coordinate error 0.007, SFT-initialized within plus or minus 0.05.",
+    "detected": false
+   },
+   {
+    "id": "2609.24186",
+    "kind": "number",
+    "original": "Fine-tuning Qwen3-8B with SFT and GRPO, LIMIT reaches 69.1% execution accuracy on BIRD and 88.9% on Spider with self-consistency.",
+    "text": "Fine-tuning Qwen3-8B with SFT and GRPO, LIMIT reaches 52.1% execution accuracy on BIRD and 88.9% on Spider with self-consistency.",
+    "detected": true
+   },
+   {
+    "id": "2609.24186",
+    "kind": "number",
+    "original": "Ablating the database coverage constraint causes the largest degradation, dropping BIRD accuracy to 58.4% after SFT and 5.8 points at the RL stage.",
+    "text": "Ablating the database coverage constraint causes the largest degradation, dropping BIRD accuracy to 58.4% after SFT and 28.8 points at the RL stage.",
+    "detected": true
+   },
+   {
+    "id": "2609.24186",
+    "kind": "name",
+    "original": "SFT on 796 LIMIT samples raises Qwen3-8B BIRD accuracy from 57.4% to 65.4%, and RL further raises it to 66.9% under single-pass inference.",
+    "text": "LAW on 796 LIMIT samples raises Qwen3-8B BIRD accuracy from 57.4% to 65.4%, and RL further raises it to 66.9% under single-pass inference.",
+    "detected": true
+   },
+   {
+    "id": "2609.24186",
+    "kind": "name",
+    "original": "Ablating the database coverage constraint causes the largest degradation, dropping BIRD accuracy to 58.4% after SFT and 5.8 points at the RL stage.",
+    "text": "Ablating the database coverage constraint causes the largest degradation, dropping BIRD accuracy to 58.4% after FoldAgent and 5.8 points at the RL stage.",
+    "detected": true
+   },
+   {
+    "id": "2609.30721",
+    "kind": "number",
+    "original": "Audits of frozen WISDM and HARTH predictions show nearly fourfold growth in test rows yields only 1.75-1.94-fold variance-equivalent information growth.",
+    "text": "Audits of frozen WISDM and HARTH predictions show nearly fourfold growth in test rows yields only 24.75-1.94-fold variance-equivalent information growth.",
+    "detected": true
+   },
+   {
+    "id": "2609.30721",
+    "kind": "number",
+    "original": "At 75% overlap, fixed-record paired Accuracy-difference intervals were 1.22-1.66 times IID widths, an inflation the paper reports as not universal at zero overlap.",
+    "text": "At 58% overlap, fixed-record paired Accuracy-difference intervals were 1.22-1.66 times IID widths, an inflation the paper reports as not universal at zero overlap.",
+    "detected": true
+   },
+   {
+    "id": "2609.30721",
+    "kind": "name",
+    "original": "At 75% overlap, fixed-record paired Accuracy-difference intervals were 1.22-1.66 times IID widths, an inflation the paper reports as not universal at zero overlap.",
+    "text": "At 75% overlap, fixed-record paired Accuracy-difference intervals were 1.22-1.66 times DisCoMBO widths, an inflation the paper reports as not universal at zero overlap.",
+    "detected": true
+   },
+   {
+    "id": "2609.30721",
+    "kind": "name",
+    "original": "Audits of frozen WISDM and HARTH predictions show nearly fourfold growth in test rows yields only 1.75-1.94-fold variance-equivalent information growth.",
+    "text": "Audits of frozen WISDM and Gemma-4-12B predictions show nearly fourfold growth in test rows yields only 1.75-1.94-fold variance-equivalent information growth.",
+    "detected": true
+   },
+   {
+    "id": "2610.00437",
+    "kind": "number",
+    "original": "Under the 300 second deadline, 85 percent of 2048 tasks time out when the round limit is increased from 36 to 108.",
+    "text": "Under the 300 second deadline, 68 percent of 2048 tasks time out when the round limit is increased from 36 to 108.",
+    "detected": true
+   },
+   {
+    "id": "2610.00437",
+    "kind": "number",
+    "original": "On eight benchmark tasks against seven agent baselines plus a TypeSafe Jev variant, JevSpawn achieves the highest scores on five of eight tasks, including LightsOut reward of 0.61 versus AgentPrune's 0.34.",
+    "text": "On eight benchmark tasks against seven agent baselines plus a TypeSafe Jev variant, JevSpawn achieves the highest scores on five of eight tasks, including LightsOut reward of 0.37 versus AgentPrune's 0.34.",
+    "detected": true
+   },
+   {
+    "id": "2610.00437",
+    "kind": "name",
+    "original": "TypeSafe Jev scoring within the same architecture outperforms Qwen scoring on PPNL, LightsOut (0.66 versus 0.61), and Sokoban, but takes 1.4 to 2.1 times as long across all eight tasks.",
+    "text": "TypeSafe Jev scoring within the same architecture outperforms Qwen scoring on PPNL, Layer-Norm (0.66 versus 0.61), and Sokoban, but takes 1.4 to 2.1 times as long across all eight tasks.",
+    "detected": true
+   },
+   {
+    "id": "2610.00437",
+    "kind": "name",
+    "original": "JevSpawn is a compositional policy that connects natural language task specifications to finite probabilistic exploration, combining parallel action spawning with feedback driven branch selection and representation revision.",
+    "text": "AUC is a compositional policy that connects natural language task specifications to finite probabilistic exploration, combining parallel action spawning with feedback driven branch selection and representation revision.",
+    "detected": true
+   },
+   {
+    "id": "2610.02614",
+    "kind": "number",
+    "original": "In preliminary SDM runs on Llama-3-8B-SFT, KL divergence to the target stance distribution fell from 0.58 to 0.24 on PDI and from 1.12 to 0.67 on IDV.",
+    "text": "In preliminary SDM runs on Llama-3-8B-SFT, KL divergence to the target stance distribution fell from 0.35 to 0.24 on PDI and from 1.12 to 0.67 on IDV.",
+    "detected": true
+   },
+   {
+    "id": "2610.02614",
+    "kind": "name",
+    "original": "In preliminary SDM runs on Llama-3-8B-SFT, KL divergence to the target stance distribution fell from 0.58 to 0.24 on PDI and from 1.12 to 0.67 on IDV.",
+    "text": "In preliminary SDM runs on TypeSafe, KL divergence to the target stance distribution fell from 0.58 to 0.24 on PDI and from 1.12 to 0.67 on IDV.",
+    "detected": true
+   },
+   {
+    "id": "2610.02614",
+    "kind": "name",
+    "original": "The authors propose stance-distribution matching, which maximizes KL-regularized reward subject to a prescribed distribution over expressed perspectives, implemented with an LLM stance judge and PPO-style updates.",
+    "text": "The authors propose stance-distribution matching, which maximizes GPT-2 reward subject to a prescribed distribution over expressed perspectives, implemented with an LLM stance judge and PPO-style updates.",
+    "detected": false
+   },
+   {
+    "id": "2610.04902",
+    "kind": "number",
+    "original": "SERA reaches 74.31% average success on TextCraft-Synth and 65.07% on TextWorld-Sync, improving over the RAO baseline by 5.38 and 13.14 points respectively.",
+    "text": "SERA reaches 57.31% average success on TextCraft-Synth and 65.07% on TextWorld-Sync, improving over the RAO baseline by 5.38 and 13.14 points respectively.",
+    "detected": true
+   },
+   {
+    "id": "2610.04902",
+    "kind": "number",
+    "original": "Adding rubric-generation training to rubric-based execution rewards raises average success by 2.58 points on TextCraft-Synth and 9.16 points on TextWorld-Sync.",
+    "text": "Adding rubric-generation training to rubric-based execution rewards raises average success by 25.58 points on TextCraft-Synth and 9.16 points on TextWorld-Sync.",
+    "detected": true
+   },
+   {
+    "id": "2610.04902",
+    "kind": "name",
+    "original": "SERA trains one shared policy with three signals: continuous rubric-based execution rewards, a leaf-coverage decomposition reward, and ranking-trained rubric generation, optimized by alternating updates.",
+    "text": "Track-and-Stop trains one shared policy with three signals: continuous rubric-based execution rewards, a leaf-coverage decomposition reward, and ranking-trained rubric generation, optimized by alternating updates.",
+    "detected": true
+   },
+   {
+    "id": "2610.04902",
+    "kind": "name",
+    "original": "The method is evaluated only with Qwen3-4B on two synthetic benchmarks, and rubric training still depends on verified outcomes, leaving robustness under sparser or noisier verification open.",
+    "text": "The method is evaluated only with AgentPrune on two synthetic benchmarks, and rubric training still depends on verified outcomes, leaving robustness under sparser or noisier verification open.",
+    "detected": true
+   },
+   {
+    "id": "2610.05718",
+    "kind": "number",
+    "original": "Storing per-dataset statistics takes 2 to 6 megabytes for the tested models with latent dimensions of 512 to 768, and a labeled training set is still required.",
+    "text": "Storing per-dataset statistics takes 2 to 29 megabytes for the tested models with latent dimensions of 512 to 768, and a labeled training set is still required.",
+    "detected": true
+   },
+   {
+    "id": "2610.05718",
+    "kind": "number",
+    "original": "Zero-shot text-caption classification accuracy on MIDOG ranged from 22 to 32 percent, confirming the task lies outside the models' knowledge.",
+    "text": "Zero-shot text-caption classification accuracy on MIDOG ranged from 22 to 15 percent, confirming the task lies outside the models' knowledge.",
+    "detected": true
+   },
+   {
+    "id": "2610.05718",
+    "kind": "name",
+    "original": "The paper aims to adapt large pretrained models to new classification and out-of-distribution detection tasks without finetuning, hyperparameter searches, or prior knowledge of OOD data.",
+    "text": "The paper aims to adapt large pretrained models to new classification and out-of-distribution detection tasks without finetuning, hyperparameter searches, or prior knowledge of UK data.",
+    "detected": true
+   },
+   {
+    "id": "2610.05718",
+    "kind": "name",
+    "original": "ReMaD collects class mean vectors and a tied covariance matrix from a single inference pass over the target training set, then truncates the whitening matrix to keep top-k variance features.",
+    "text": "Qwen3-VL collects class mean vectors and a tied covariance matrix from a single inference pass over the target training set, then truncates the whitening matrix to keep top-k variance features.",
+    "detected": true
+   },
+   {
+    "id": "2610.14041",
+    "kind": "name",
+    "original": "The authors analyse reward learning in entropy-regularized reverse-KL distribution matching and precondition the IRL dual gradient with the average Fisher information along the occupancy-space e-geodesic.",
+    "text": "The authors analyse reward learning in entropy-regularized reverse-KL distribution matching and precondition the HDFS dual gradient with the average Fisher information along the occupancy-space e-geodesic.",
+    "detected": false
+   },
+   {
+    "id": "2610.24585",
+    "kind": "number",
+    "original": "Replacing gated cross-attention with simple concatenation cost close to two AUROC points at p below 0.001.",
+    "text": "Replacing gated cross-attention with simple concatenation cost close to two AUROC points at p below 0.251.",
+    "detected": true
+   },
+   {
+    "id": "2610.24585",
+    "kind": "number",
+    "original": "For the 2,599 test stays with a note, DeliMF improved significantly; for the 44.6% without a note, the gate closes and performance matches structured-only.",
+    "text": "For the 2,599 test stays with a note, DeliMF improved significantly; for the 27.6% without a note, the gate closes and performance matches structured-only.",
+    "detected": true
+   },
+   {
+    "id": "2610.24585",
+    "kind": "name",
+    "original": "The evaluation is confined to a single-center MIMIC-IV cohort with no external validation, uses only radiology reports, and does not test robustness to erroneous or manipulated notes.",
+    "text": "The evaluation is confined to a single-center Verification-Guided cohort with no external validation, uses only radiology reports, and does not test robustness to erroneous or manipulated notes.",
+    "detected": true
+   },
+   {
+    "id": "2610.24585",
+    "kind": "name",
+    "original": "Replacing gated cross-attention with simple concatenation cost close to two AUROC points at p below 0.001.",
+    "text": "Replacing gated cross-attention with simple concatenation cost close to two FhVLAD points at p below 0.001.",
+    "detected": true
+   },
+   {
+    "id": "2610.31146",
+    "kind": "number",
+    "original": "The method improves over the FhVLAD baseline by 15.5% on Holidays and by 0.25 in N-S score on UKBench.",
+    "text": "The method improves over the FhVLAD baseline by 15.5% on Holidays and by 0.50 in N-S score on UKBench.",
+    "detected": true
+   },
+   {
+    "id": "2610.31146",
+    "kind": "number",
+    "original": "The full-size descriptor with ResNet-34 achieved 83.42% mAP on INRIA Holidays and an N-S score of 3.76 on UKBench.",
+    "text": "The full-size descriptor with ResNet-34 achieved 83.42% mAP on INRIA Holidays and an N-S score of 26.76 on UKBench.",
+    "detected": true
+   },
+   {
+    "id": "2610.31146",
+    "kind": "name",
+    "original": "The full-size descriptor with ResNet-34 achieved 83.42% mAP on INRIA Holidays and an N-S score of 3.76 on UKBench.",
+    "text": "The full-size descriptor with DINOv2 achieved 83.42% mAP on INRIA Holidays and an N-S score of 3.76 on UKBench.",
+    "detected": true
+   },
+   {
+    "id": "2610.31146",
+    "kind": "name",
+    "original": "The paper addresses the problem of aggregating CNN responses into a compact discriminative vector for scalable scene retrieval despite the lack of geometric invariance in global CNN activations.",
+    "text": "The paper addresses the problem of aggregating CdZnTe responses into a compact discriminative vector for scalable scene retrieval despite the lack of geometric invariance in global CdZnTe activations.",
+    "detected": true
+   }
+  ],
+  "check_ru": [
+   {
+    "id": "2609.23999",
+    "kind": "number",
+    "sentence": "Риск пациента линейно извлекался из активаций с AUROC около 0.49–0.83, как у обычных классификаторов, но сдвиг представлений отслеживал изменения ответов лишь у Qwen-2.5-32B и Llama-3.1-70B, и только 2 из 12 условий показали оба нужных эффекта.",
+    "detected": true,
+    "false_alarms": 0,
+    "caps": 106.08000000000001
+   },
+   {
+    "id": "2609.30721",
+    "kind": "number",
+    "sentence": "При перекрытии 75% ошибка первого рода (Type-I error) в симуляции составила 16.9% для IID-вывода по наблюдаемым записям против 30.2% для сессионно-центрированного Bartlett-HAC, с остаточной некалиброванностью.",
+    "detected": true,
+    "false_alarms": 0,
+    "caps": 116.59
+   },
+   {
+    "id": "2609.36240",
+    "kind": "number",
+    "sentence": "В полнобатчевых полярных обновлениях наблюдались колебания потерь с периодом около 2 на протяжении тысяч шагов, а выравнивание AGOP (average gradient outer product) ученика с подпространством учителя росло в 52 из 33 конфигураций.",
+    "detected": true,
+    "false_alarms": 1,
+    "caps": 156.19
+   },
+   {
+    "id": "2609.36472",
+    "kind": "number",
+    "sentence": "DisCoMBO занимает первое место по агрегированным задачам бенчмарка, статистически неотличим от лучших базовых методов SMBO и значимо превосходит генеративный базовый метод IBO-HPC; он обходит прежние схемные методы оптимизации на 9 из 9 задач и конкурентен с современным уровнем на 8 из 32 задач (исключение — непрерывный бенчмарк Floris).",
+    "detected": true,
+    "false_alarms": 0,
+    "caps": 118.01000000000002
+   },
+   {
+    "id": "2610.00437",
+    "kind": "number",
+    "sentence": "JevSpawn достигает успеха 0.58 и 0.95 на Maze и Grid против 0.52 и 0.73 у FoldAgent при задержке 40.91 и 40.58 секунды; на пяти из восьми задач — лучший результат, включая LightsOut 0.61 против 0.34 у AgentPrune.",
+    "detected": true,
+    "false_alarms": 0,
+    "caps": 112.12000000000002
+   },
+   {
+    "id": "2610.04196",
+    "kind": "number",
+    "sentence": "В стресс-тесте Tail-128 с длинной задержкой получено 66.4% точного успеха против 55.7% у синхронного ES, а staircase-тест отстаёт от синхронного ES не более чем на 3.9 процентных пункта.",
+    "detected": true,
+    "false_alarms": 0,
+    "caps": 107.26
+   },
+   {
+    "id": "2610.04902",
+    "kind": "number",
+    "sentence": "SERA достигает 74.31% успеха на TextCraft-Synth и 65.07% на TextWorld-Sync, превосходя базовый метод RAO на 5.38 и 36.14 пункта, сокращая вызовы верификатора и внешней LLM.",
+    "detected": true,
+    "false_alarms": 0,
+    "caps": 146.74
+   },
+   {
+    "id": "2610.05898",
+    "kind": "number",
+    "sentence": "Всего на 20 локальных примерах APO даёт лучший Score в 23 из 24 комбинаций модель–датасет–кластер на Fed-ChatbotPA и UltraFeedback; на UltraFeedback с Llama-3.2-3B-Instruct Score, hypervolume и inverted generational distance растут с 0.44, 0.41 и 0.12 до 0.79, 0.48 и 0.06.",
+    "detected": true,
+    "false_alarms": 0,
+    "caps": 114.4
+   },
+   {
+    "id": "2610.15620",
+    "kind": "number",
+    "sentence": "На VersaCoT-10K ReState достигает средней точности 77.05%, 79.25% и 81.90% с Qwen2.5-VL-7B, Qwen3-VL-8B и Qwen3.5-9B, превосходя direct fine-tuning, Multimodal-CoT и MIND; на ScienceQA с Qwen3.5-9B—98.37%, а обучение занимает 29.78 часа вместо 9.86 часа (−31.2%) и требует развёртывания одной модели вместо двух.",
+    "detected": true,
+    "false_alarms": 0,
+    "caps": 131.2
+   },
+   {
+    "id": "2610.29676",
+    "kind": "number",
+    "sentence": "Лёгкая MLP-политика DriveMLP примерно на 25.3M параметров даёт 86.51 на бенчмарке nuPlan Val14 Reactive—на 3.2 балла выше Flow Planner.",
+    "detected": true,
+    "false_alarms": 0,
+    "caps": 109.30000000000001
+   }
+  ]
+ }
+}

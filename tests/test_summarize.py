@@ -115,3 +115,8 @@ def test_chunks_overlap_and_fragments_pick_closest():
 )
 def test_parse_json_tolerates_wrappers(content, expected):
     assert parse_json(content) == expected
+
+
+def test_parse_json_repairs_latex_escapes_but_keeps_valid_ones():
+    content = '{"a": "bound \\mathcal{U} via \\underline{x}, kept \\\\alpha and \\u00e9"}'
+    assert parse_json(content) == {"a": "bound \\mathcal{U} via \\underline{x}, kept \\alpha and é"}
