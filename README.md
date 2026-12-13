@@ -60,6 +60,7 @@ flowchart LR
 
 - [x] Дизайн-документ: проблема, требования, риски, экономика, метрики
 - [x] EDA arXiv и этапы решения задачи (раздел 2.3 дизайн-документа)
+- [x] Бейзлайн и модель отбора, офлайн-оценка на gold-наборе и закрытых днях; план пилота (раздел 3)
 - [ ] MVP: сбор статей, ранжирование по эмбеддингам, дайджест в Telegram
 - [ ] Пересказы с проверкой соответствия тексту
 - [ ] Обучение ранжирования на реакциях, офлайн-оценка
@@ -76,12 +77,15 @@ Python 3.13, arXiv API, модель эмбеддингов для текста,
 
 ```
 docs/                     дизайн-документ
-src/                      код (появится на этапе MVP)
+src/digest/               отбор статей: предобработка, бейзлайн, MVP, метрики, офлайн-оценка
+tests/                    тесты pytest для src/digest
 scripts/                  сбор данных arXiv и разметка gold-набора
-notebooks/                EDA, эксперименты и офлайн-оценка
-reports/figures/          графики EDA, сохраняются при выполнении ноутбука
+notebooks/                01 – EDA, 02 – подбор и проверка бейзлайна и MVP
+reports/figures/          графики, сохраняются при выполнении ноутбуков
+reports/selection/        итоговые цифры отбора (results.json)
 data/processed/           производные таблицы EDA (сырые выгрузки в data/raw/ не коммитятся)
-data/gold/                gold-набор: выборка статей, разметка, профиль интересов
+data/gold/                gold-набор дней подбора: выборка, пулинг, разметка, профиль интересов
+data/gold/holdout/        закрытый набор 09–10.11: выборка и разметка
 pyproject.toml            метаданные проекта, зависимости, настройки ruff
 uv.lock                   зафиксированные версии зависимостей
 .pre-commit-config.yaml   хуки pre-commit
@@ -120,6 +124,17 @@ uv run jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda_arxi
 ```
 
 Скрипты соблюдают паузу 3 секунды между запросами к arXiv и кэшируют скачанное в `data/raw/`.
+
+### Бейзлайн и модель отбора
+
+```bash
+uv run pytest
+uv run python scripts/collect_arxiv.py meta --days 2 --last 2026-11-10 --out data/raw/arxiv_meta_holdout.parquet
+uv run python scripts/label_gold.py --sample data/gold/holdout/gold_sample.csv  # ручная разметка закрытых дней
+uv run jupyter nbconvert --to notebook --execute --inplace notebooks/02_selection.ipynb
+```
+
+Ноутбук 02 кэширует эмбеддинги в `data/raw/embeddings/`. Первый прогон на CPU занимает около часа, повторный – несколько минут. Разметка любого разметчика (`gold_<annotator>.csv`, `pool_<annotator>.csv` и `profile_<annotator>.json`) подхватывается автоматически; если в top-10 какого-то метода есть неразмеченные статьи, ноутбук перечислит их для разметки.
 
 
 ## Альтернативы

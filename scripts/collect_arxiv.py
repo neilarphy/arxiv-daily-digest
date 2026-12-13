@@ -117,7 +117,7 @@ def fetch_day(client: Client, day: date, page_size: int = 1000) -> list[dict]:
             return rows
 
 
-def cmd_meta(days: int, last: date | None = None) -> None:
+def cmd_meta(days: int, last: date | None = None, out: Path = RAW / "arxiv_meta.parquet") -> None:
     cache = RAW / "meta_days"
     cache.mkdir(parents=True, exist_ok=True)
     client = Client()
@@ -134,8 +134,8 @@ def cmd_meta(days: int, last: date | None = None) -> None:
             pd.DataFrame(rows).to_parquet(path)
         frames.append(pd.read_parquet(path))
     meta = pd.concat(frames, ignore_index=True)
-    meta.to_parquet(RAW / "arxiv_meta.parquet")
-    print(f"Итого {len(meta)} строк -> {RAW / 'arxiv_meta.parquet'}")
+    meta.to_parquet(out)
+    print(f"Итого {len(meta)} строк -> {out}")
 
 
 def _total(client: Client, query: str) -> int:
@@ -291,6 +291,9 @@ def main() -> None:
     meta = sub.add_parser("meta")
     meta.add_argument("--days", type=int, default=42)
     meta.add_argument("--last", type=date.fromisoformat, help="последний день YYYY-MM-DD")
+    meta.add_argument(
+        "--out", type=Path, default=RAW / "arxiv_meta.parquet", help="куда сохранить выгрузку"
+    )
     monthly = sub.add_parser("monthly")
     monthly.add_argument("--first-year", type=int, default=2018)
     fulltext = sub.add_parser("fulltext")
@@ -300,7 +303,7 @@ def main() -> None:
     profile.add_argument("--annotator", default="author")
     args = parser.parse_args()
     if args.command == "meta":
-        cmd_meta(args.days, args.last)
+        cmd_meta(args.days, args.last, args.out)
     elif args.command == "monthly":
         cmd_monthly(args.first_year)
     elif args.command == "profile":
