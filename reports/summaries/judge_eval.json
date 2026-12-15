@@ -20,9 +20,9 @@
  "originals": {
   "labeled": 13,
   "accepted_by_judge": 8,
-  "error_rate_among_accepted": 0.25,
+  "error_rate_among_accepted": 0.125,
   "true_claims_rejected": 2,
-  "agreement": 0.6923076923076923
+  "agreement": 0.7692307692307693
  },
  "caps": 4778.1,
  "items": {

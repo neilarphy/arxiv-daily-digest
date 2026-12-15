@@ -10,6 +10,7 @@ import pandas as pd
 from digest.arxiv import Client
 from digest.config import get_settings, make_embedder, make_llm
 from digest.fulltext import fetch_fulltext
+from digest.llm import Call
 from digest.prompts import PROMPT_VERSION
 from digest.summarize import chunks, fragments_for, summarize
 
@@ -18,8 +19,27 @@ REPORTS = ROOT / "reports" / "summaries"
 EVAL = REPORTS / "eval"
 
 
-def papers(sample: Path, size: int, seed: int) -> pd.DataFrame:
+class Replay:
+    def __init__(self, llm, claims: list[dict]):
+        self.llm, self.claims, self.model = llm, claims, llm.model
+
+    def complete_json(self, stage: str, system: str, user: str) -> tuple[dict, Call]:
+        if stage == "extract":
+            call = Call(stage, self.model, PROMPT_VERSION, 0, 0, 0.0, 0.0, 0.0, True, "replayed")
+            return {"claims": self.claims}, call
+        return self.llm.complete_json(stage, system, user)
+
+
+def stored(directory: Path) -> dict[str, dict]:
+    return {
+        path.stem: json.loads(path.read_text(encoding="utf-8"))
+        for path in sorted(directory.glob("*.json"))
+    }
+
+
+def papers(sample: Path, size: int, seed: int, exclude: set[str] = frozenset()) -> pd.DataFrame:
     ids = pd.read_csv(sample, dtype={"id": str})["id"]
+    ids = ids[~ids.isin(exclude)]
     chosen = ids.sample(n=min(size, len(ids)), random_state=seed)
     meta = pd.read_parquet(
         ROOT / "data/raw/arxiv_meta.parquet", columns=["id", "title", "abstract"]
@@ -27,17 +47,20 @@ def papers(sample: Path, size: int, seed: int) -> pd.DataFrame:
     return meta[meta["id"].isin(set(chosen))].drop_duplicates("id").reset_index(drop=True)
 
 
-def run(frame: pd.DataFrame) -> None:
+def run(frame: pd.DataFrame, out: Path, replay: dict[str, dict]) -> None:
     settings = get_settings()
     llm, embedder = make_llm(settings), make_embedder(settings)
     client, cache = Client(), ROOT / settings.fulltext_cache
-    EVAL.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     for n, row in enumerate(frame.itertuples(), 1):
-        path = EVAL / f"{row.id}.json"
+        path = out / f"{row.id}.json"
         if path.exists():
             continue
         fulltext = fetch_fulltext(client, row.id, cache)
-        result = summarize({"title": row.title, "abstract": row.abstract}, fulltext, llm, embedder)
+        own = replay.get(row.id, {}).get("claims")
+        model = Replay(llm, own) if own else llm
+        paper = {"title": row.title, "abstract": row.abstract}
+        result = summarize(paper, fulltext, model, embedder)
         fragments = {}
         if fulltext and result.claims:
             found = fragments_for(result.claims, chunks(fulltext.text), embedder)
@@ -178,20 +201,27 @@ def main() -> None:
     parser.add_argument("--size", type=int, default=40)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--report-only", action="store_true")
+    parser.add_argument("--out", type=Path, default=EVAL)
+    parser.add_argument("--report", default="summaries_eval.json")
+    parser.add_argument("--claims-from", type=Path)
+    parser.add_argument("--exclude", type=Path, nargs="*", default=[])
+    parser.add_argument("--samples", action="store_true")
     args = parser.parse_args()
-    frame = papers(args.sample, args.size, args.seed)
+    exclude = {path.stem for directory in args.exclude for path in directory.glob("*.json")}
+    frame = papers(args.sample, args.size, args.seed, exclude)
     if not args.report_only:
-        run(frame)
+        run(frame, args.out, stored(args.claims_from) if args.claims_from else {})
     records = [
-        json.loads((EVAL / f"{pid}.json").read_text(encoding="utf-8"))
+        json.loads((args.out / f"{pid}.json").read_text(encoding="utf-8"))
         for pid in frame["id"]
-        if (EVAL / f"{pid}.json").exists()
+        if (args.out / f"{pid}.json").exists()
     ]
     report = aggregate(records, get_settings().rub_per_caps)
-    (REPORTS / "summaries_eval.json").write_text(
+    (REPORTS / args.report).write_text(
         json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n"
     )
-    samples(records, args.seed)
+    if args.samples:
+        samples(records, args.seed)
     print(json.dumps(report, ensure_ascii=False))
 
 

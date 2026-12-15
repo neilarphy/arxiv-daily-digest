@@ -46,7 +46,8 @@ def corrupted_claims(record: dict, pool: list[str], text: str, rng, per_kind: in
 def run_judge(llm, embedder, items: list[dict], text: str) -> tuple[list[bool], float]:
     claims = [{"id": n, "text": item["text"]} for n, item in enumerate(items, 1)]
     fragments = fragments_for(claims, chunks(text), embedder)
-    data, call = llm.complete_json("judge", prompts.JUDGE, prompts.judge_user(claims, fragments))
+    user = prompts.judge_user(claims, fragments)
+    data, call = llm.complete_json("judge", prompts.JUDGE, user)
     verdicts = judge_verdicts(data, claims)
     return [verdicts[c["id"]] for c in claims], call.caps
 
@@ -125,12 +126,14 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=11)
     parser.add_argument("--annotator", default="author")
     parser.add_argument("--labels-only", action="store_true")
+    parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args()
+    out = args.out
     all_records = records()
-    if args.labels_only and OUT.exists():
-        report = json.loads(OUT.read_text(encoding="utf-8"))
+    if args.labels_only and out.exists():
+        report = json.loads(out.read_text(encoding="utf-8"))
         report["originals"] = originals(all_records, args.annotator)
-        OUT.write_text(
+        out.write_text(
             json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n"
         )
         print(json.dumps(report["originals"], ensure_ascii=False))
@@ -193,6 +196,7 @@ def main() -> None:
             "detected": int(sum(i["detected"] for i in judge_items)),
             "recall": recall(judge_items),
             "recall_by_kind": by_kind,
+            "items": judge_items,
         },
         "check_ru": {
             "summaries": len(check_items),
@@ -204,7 +208,7 @@ def main() -> None:
         "caps": round(caps, 1),
         "items": {"judge": judge_items, "check_ru": check_items},
     }
-    OUT.write_text(
+    out.write_text(
         json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n"
     )
     print(json.dumps({k: v for k, v in report.items() if k != "items"}, ensure_ascii=False))
