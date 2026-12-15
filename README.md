@@ -166,6 +166,28 @@ uv run python -m digest.jobs reembed            # пересчет вектор�
 
 Дашборд – http://localhost:8000/dashboard, токен – `ADMIN_TOKEN` из `.env`. Сравнение вариантов скрыто, пока `PILOT_UNBLIND=false`.
 
+### Мониторинг
+
+Дашборд на синтетическом пилоте: 10 пользователей, 20 дней, заложенный эффект +8 п. п. (`scripts/simulate_pilot.py`). Плитки и защитные метрики с порогами из дизайн-дока (3.2), графики по пакетам, пересказы и расход Caps, длительности этапов прогона, вызовы LLM по этапам. Блок «Пилот» с разницей вариантов, 90% ДИ и перестановочным тестом виден только при `PILOT_UNBLIND=true`.
+
+![Дашборд мониторинга на синтетическом пилоте](reports/figures/monitoring_01_dashboard.png)
+
+Ежедневный отчет автору в Telegram (`jobs report`, 09:30 МСК), на том же синтетическом пилоте:
+
+```text
+📊 Пакет 14.12, отправка 15.12
+Активных пользователей: 9
+Дайджесты: 9 (MVP 6 / бейзлайн 3, SRM p=0.32)
+Доставлено: 9, до 09:00: 9
+Пустые: 1
+Карточки с аннотацией вместо пересказа: 3 из 40
+Прогон: загрузка 46 с, эмбеддинги 76 с, отбор 3 с, пересказы 442 с
+Caps за 15.12: 72 520 (≈13 ₽), лимит 250 000
+Защитные метрики за 30 дней: в норме
+```
+
+Если к 09:05 МСК в пакете есть недоставленные дайджесты, `jobs check` присылает алерт «🚨 Пакет dd.mm: к 09:05 МСК не доставлено дайджестов – N».
+
 ### Разметка, пересказы и мониторинг
 
 ```bash
@@ -176,7 +198,7 @@ uv run python scripts/eval_summaries.py         # этап 4: пересказы
 uv run python scripts/judge_eval.py             # этап 5: испорченные утверждения и пересказы
 uv run python scripts/judge_eval.py --labels-only  # пересчет по ручной проверке утверждений
 uv run python scripts/simulate_pilot.py --lift 0.08  # синтетический пилот в data/demo/pilot.db
-uv run python scripts/pilot_report.py --db sqlite:///data/demo/pilot.db --start 2026-11-01 --end 2026-12-13 --unblind
+uv run python scripts/pilot_report.py --db sqlite:///data/demo/pilot.db --start 2026-11-01 --end 2026-12-15 --unblind
 ```
 
 На сервере: `POSTGRES_PASSWORD=... docker compose up -d --build`, расписание задач – `deploy/crontab`, внешний доступ только к редиректу – `deploy/nginx.conf`.
