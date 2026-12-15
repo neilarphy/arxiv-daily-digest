@@ -26,8 +26,14 @@ plt.rcParams.update(
         "axes.grid": True,
         "grid.color": GRID,
         "font.size": 10,
+        "svg.hashsalt": "load",
     }
 )
+
+
+def save(fig, path: Path) -> None:
+    fig.savefig(path)
+    fig.savefig(path.with_suffix(".svg"), metadata={"Date": None})
 
 
 def users_axis(ax, users: pd.Series) -> None:
@@ -96,7 +102,7 @@ def plot_scenario(total: pd.DataFrame, scenario: str, path: Path, title: str) ->
     users_axis(right, rows["users"])
     left.legend(frameon=False)
     fig.tight_layout()
-    fig.savefig(path)
+    save(fig, path)
     plt.close(fig)
 
 
@@ -112,7 +118,7 @@ def plot_endpoints(stats: pd.DataFrame, cores: int) -> None:
     users_axis(ax, part["users"])
     ax.legend(frameon=False, fontsize=8)
     fig.tight_layout()
-    fig.savefig(FIGURES / "load_02_endpoints.png")
+    save(fig, FIGURES / "load_02_endpoints.png")
     plt.close(fig)
 
 

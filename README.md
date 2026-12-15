@@ -89,7 +89,7 @@ deploy/                   cron и nginx для сервера
 Dockerfile, docker-compose.yml  образ и сервисы: postgres, api, bot, jobs
 scripts/                  сбор данных arXiv, стенд разметки, оценки этапов 3–5, анализ пилота
 notebooks/                01 – EDA, 02 – подбор и проверка бейзлайна и MVP
-reports/figures/          графики, сохраняются при выполнении ноутбуков
+reports/figures/          графики PNG и SVG, сохраняются при выполнении ноутбуков и скриптов отчетов
 reports/selection/        итоговые цифры отбора (results.json)
 reports/load/             результаты нагрузочного тестирования (CSV locust, summary.json, batch.json)
 reports/summaries/        оценки этапов 3–5: полный текст, пересказы, судья; выборки для ручной проверки
