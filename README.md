@@ -161,6 +161,7 @@ uv run python -m digest.jobs send               # рассылка дайдже�
 uv run python -m digest.jobs summarize --batch 2026-12-10  # пересказы отдельно от daily (нужен BOTHUB_API_KEY)
 uv run python -m digest.jobs report             # отчет автору в Telegram (ADMIN_CHAT_ID)
 uv run python -m digest.jobs check              # алерт о недоставленных дайджестах
+uv run python -m digest.jobs reembed            # пересчет векторов статей и профилей после смены модели
 ```
 
 Дашборд – http://localhost:8000/dashboard, токен – `ADMIN_TOKEN` из `.env`. Сравнение вариантов скрыто, пока `PILOT_UNBLIND=false`.

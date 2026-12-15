@@ -218,3 +218,20 @@ def test_record_run_stores_stats(session):
     run = session.scalar(select(Run))
     assert run.kind == "daily" and run.ok and run.stats == {"papers": 3}
     assert run.finished_at >= run.started_at
+
+
+def test_reembed_rebuilds_profiles_and_replays_mvp_reactions(session, embedder, settings):
+    favorite = {"id": "f1", "title": "Vision transformers", "abstract": "Image models."}
+    user, data = ready(session, embedder, settings, favorites=[favorite])
+    digest = service.build_digest(session, data, user, settings)
+    target = next(i for i in digest.impressions if "recommend" not in i.paper.text)
+    service.react(session, embedder, settings, target.id, "save")
+    expected = from_bytes(session.get(User, user.id).vector).copy()
+    papers = {p.id: from_bytes(p.embedding).copy() for p in session.scalars(select(Paper))}
+    session.get(User, user.id).vector = np.zeros_like(expected).tobytes()
+    session.commit()
+    counts = service.reembed(session, embedder, settings)
+    assert counts == {"papers": len(papers), "users": 1, "reactions": 1}
+    assert np.allclose(from_bytes(session.get(User, user.id).vector), expected, atol=1e-6)
+    for paper in session.scalars(select(Paper)):
+        assert np.allclose(from_bytes(paper.embedding), papers[paper.id], atol=1e-6)

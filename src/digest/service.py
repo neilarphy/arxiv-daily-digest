@@ -68,6 +68,32 @@ def favorite_text(paper: Mapping) -> str:
     return clean_text(f"{paper['title'].strip()}. {paper['abstract'].strip()}")
 
 
+def user_profile(user: User) -> Profile:
+    return Profile(
+        annotator=str(user.id),
+        description=user.description,
+        keywords=tuple(user.keywords),
+        favorites=tuple(favorite_text(f) for f in user.favorites),
+    )
+
+
+def fit_user(user: User, embedder: Embedder, settings: Settings) -> EmbeddingRanker:
+    profile = user_profile(user)
+    ranker = EmbeddingRanker(embedder, settings.favorite_weight).fit(profile)
+    user.vector = to_bytes(ranker.queries[0])
+    user.favorite_vectors = (
+        to_bytes(normalize(embedder.embed(list(profile.favorites)))) if profile.favorites else None
+    )
+    return ranker
+
+
+def learn(ranker: EmbeddingRanker, paper: np.ndarray, action: str, settings: Settings) -> None:
+    paper = paper[None, :]
+    empty = np.empty((0, paper.shape[1]))
+    saved, skipped = (paper, empty) if action == "save" else (empty, paper)
+    ranker.update(saved, skipped, settings.beta, settings.gamma)
+
+
 def onboard(
     session: Session,
     embedder: Embedder,
@@ -77,23 +103,13 @@ def onboard(
     keywords: Sequence[str] = (),
     favorites: Sequence[Mapping] = (),
 ) -> User:
-    profile = Profile(
-        annotator=str(user_id),
-        description=description.strip(),
-        keywords=tuple(k.strip().lower() for k in keywords if k.strip()),
-        favorites=tuple(favorite_text(f) for f in favorites),
-    )
-    ranker = EmbeddingRanker(embedder, settings.favorite_weight).fit(profile)
     user = session.get(User, user_id) or User(id=user_id)
-    user.description = profile.description
-    user.keywords = list(profile.keywords)
+    user.description = description.strip()
+    user.keywords = [k.strip().lower() for k in keywords if k.strip()]
     user.favorites = [
         {"id": f.get("id"), "title": f["title"], "abstract": f["abstract"]} for f in favorites
     ]
-    user.vector = to_bytes(ranker.queries[0])
-    user.favorite_vectors = (
-        to_bytes(normalize(embedder.embed(list(profile.favorites)))) if profile.favorites else None
-    )
+    fit_user(user, embedder, settings)
     user.status = "active"
     session.add(user)
     session.add(Event(user_id=user_id, kind="onboard"))
@@ -174,6 +190,34 @@ def ingest(
     )
     session.commit()
     return len(new)
+
+
+def reembed(session: Session, embedder: Embedder, settings: Settings) -> dict[str, int]:
+    papers = session.scalars(select(Paper).order_by(Paper.id)).all()
+    for start in range(0, len(papers), 256):
+        part = papers[start : start + 256]
+        vectors = normalize(embedder.embed([p.text for p in part]))
+        for paper, vector in zip(part, vectors, strict=True):
+            paper.embedding = to_bytes(vector)
+    users = session.scalars(select(User)).all()
+    replayed = 0
+    for user in users:
+        ranker = fit_user(user, embedder, settings)
+        reactions = session.scalars(
+            select(Reaction)
+            .join(Impression)
+            .join(Digest)
+            .where(Digest.user_id == user.id, Digest.variant == "mvp")
+            .order_by(Reaction.created_at, Reaction.id)
+        ).all()
+        for reaction in reactions:
+            learn(
+                ranker, from_bytes(reaction.impression.paper.embedding), reaction.action, settings
+            )
+        user.vector = to_bytes(ranker.queries[0])
+        replayed += len(reactions)
+    session.commit()
+    return {"papers": len(papers), "users": len(users), "reactions": replayed}
 
 
 def latest_batch(session: Session) -> date | None:
@@ -321,11 +365,8 @@ def react(
         return impression.reaction
     if impression.digest.variant == "mvp":
         user = session.get(User, impression.digest.user_id, with_for_update=True)
-        paper = from_bytes(impression.paper.embedding)[None, :]
-        empty = np.empty((0, paper.shape[1]))
         ranker = EmbeddingRanker.from_vector(embedder, from_bytes(user.vector))
-        saved, skipped = (paper, empty) if action == "save" else (empty, paper)
-        ranker.update(saved, skipped, settings.beta, settings.gamma)
+        learn(ranker, from_bytes(impression.paper.embedding), action, settings)
         user.vector = to_bytes(ranker.queries[0])
     reaction = Reaction(impression=impression, action=action)
     session.add(reaction)

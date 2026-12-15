@@ -136,6 +136,23 @@ def unseed(settings: Settings) -> int:
     return 0
 
 
+def reembed(settings: Settings) -> int:
+    sessions = make_sessions(make_engine(settings.database_url))
+    started = time.perf_counter()
+    with sessions() as session:
+        counts = service.reembed(session, make_embedder(settings), settings)
+    print(
+        json.dumps(
+            {
+                **counts,
+                "model": settings.embedding_model,
+                "seconds": round(time.perf_counter() - started, 1),
+            }
+        )
+    )
+    return 0
+
+
 def build(settings: Settings, batch: date | None) -> int:
     sessions = make_sessions(make_engine(settings.database_url))
     with sessions() as session:
@@ -272,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
         cmd.add_argument("--batch", type=date.fromisoformat)
     sub.add_parser("init-db")
     sub.add_parser("unseed")
+    sub.add_parser("reembed")
     seed_cmd = sub.add_parser("seed")
     seed_cmd.add_argument("--batch", type=date.fromisoformat, default=date(2026, 9, 28))
     seed_cmd.add_argument("--users", type=int, default=1000)
@@ -279,7 +297,7 @@ def main(argv: list[str] | None = None) -> int:
     seed_cmd.add_argument(
         "--embeddings",
         type=Path,
-        default=ROOT / "data/raw/embeddings/bge-small-en-v1.5-clean.npz",
+        default=ROOT / "data/raw/embeddings/all-MiniLM-L6-v2-clean.npz",
     )
     seed_cmd.add_argument("--profile", type=Path, default=ROOT / "data/gold/profile_silver.json")
     args = parser.parse_args(argv)
@@ -301,6 +319,8 @@ def main(argv: list[str] | None = None) -> int:
         return check(settings, args.batch)
     if args.command == "unseed":
         return unseed(settings)
+    if args.command == "reembed":
+        return reembed(settings)
     return seed(settings, args.batch, args.users, args.meta, args.embeddings, args.profile)
 
 
