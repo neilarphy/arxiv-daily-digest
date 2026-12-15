@@ -18,7 +18,11 @@
   "false_alarms": 1
  },
  "originals": {
-  "labeled": 0
+  "labeled": 13,
+  "accepted_by_judge": 8,
+  "error_rate_among_accepted": 0.25,
+  "true_claims_rejected": 2,
+  "agreement": 0.6923076923076923
  },
  "caps": 4778.1,
  "items": {
