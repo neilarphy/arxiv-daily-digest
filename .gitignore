@@ -221,3 +221,8 @@ __marimo__/
 
 # Сырые выгрузки arXiv (большие, воспроизводятся scripts/collect_arxiv.py)
 data/raw/
+
+.pg/
+
+data/demo/
+reports/summaries/eval*/

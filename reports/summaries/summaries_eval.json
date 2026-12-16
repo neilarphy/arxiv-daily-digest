@@ -1,0 +1,88 @@
+{
+ "papers": 40,
+ "model": "claude-haiku-5.5",
+ "prompt_version": "v3",
+ "ok_share": 0.775,
+ "fallback_reasons": {
+  "too_many_unsupported": 2,
+  "no_main_claim": 1,
+  "main_unsupported": 4,
+  "llm_error": 1,
+  "ru_check_failed": 1
+ },
+ "sources": {
+  "html": 38,
+  "pdf": 2
+ },
+ "claims_per_paper": 7.9,
+ "supported_claims_share": 0.884,
+ "main_claim_supported_share": 0.895,
+ "regenerated_share": 0.125,
+ "with_figure_share": 0.774,
+ "caps_per_paper": {
+  "median": 2173.7,
+  "p90": 2643.5
+ },
+ "rub_per_paper": {
+  "median": 0.38,
+  "p90": 0.47
+ },
+ "usd_per_paper": {
+  "median": 3.7,
+  "p90": 4.5
+ },
+ "seconds_per_paper": {
+  "median": 18.4,
+  "p90": 23.9
+ },
+ "stages": {
+  "check_ru": {
+   "calls": 37,
+   "input_tokens_mean": 995,
+   "output_tokens_mean": 111,
+   "seconds": {
+    "median": 2.9,
+    "p90": 3.6
+   },
+   "errors": 0
+  },
+  "extract": {
+   "calls": 40,
+   "input_tokens_mean": 14102,
+   "output_tokens_mean": 693,
+   "seconds": {
+    "median": 6.9,
+    "p90": 8.0
+   },
+   "errors": 0
+  },
+  "judge": {
+   "calls": 39,
+   "input_tokens_mean": 10080,
+   "output_tokens_mean": 443,
+   "seconds": {
+    "median": 5.0,
+    "p90": 5.8
+   },
+   "errors": 1
+  },
+  "summary_ru": {
+   "calls": 37,
+   "input_tokens_mean": 970,
+   "output_tokens_mean": 373,
+   "seconds": {
+    "median": 3.9,
+    "p90": 4.4
+   },
+   "errors": 0
+  }
+ },
+ "summary_words": {
+  "median": 106.0,
+  "p90": 127.0
+ },
+ "abstract_words": {
+  "median": 186.0,
+  "p90": 252.4
+ }
+}

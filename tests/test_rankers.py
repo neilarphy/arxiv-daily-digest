@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from fakes import VOCAB, BagOfWords
 
 from digest.baseline import KeywordRanker
 from digest.evaluation import (
@@ -13,19 +14,6 @@ from digest.evaluation import (
 )
 from digest.model import EmbeddingRanker, day_threshold, normalize, select_digest
 from digest.profile import Profile
-
-VOCAB = ["recommend", "retrieval", "vision", "robot", "graph"]
-
-
-class BagOfWords:
-    name = "fake/bow"
-
-    def __init__(self) -> None:
-        self.calls = 0
-
-    def embed(self, texts):
-        self.calls += len(texts)
-        return np.array([[t.lower().count(w) + 0.01 for w in VOCAB] for t in texts], dtype=float)
 
 
 def profile(description="recommend retrieval", favorites=("vision robot",)) -> Profile:

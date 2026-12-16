@@ -1,0 +1,16 @@
+{
+  "annotator": "author",
+  "note": "Ручная разметка автора. Профиль совпадает с онбордингом автора в боте. Критерий зафиксирован до разметки: статья релевантна, если ее основной вклад – компьютерное зрение или большие языковые модели: vision-language и мультимодальные LLM, визуальные рассуждения и понимание изображений, эффективное обучение и инференс LLM. Работа, где LLM или CV – второстепенный инструмент для другой задачи, нерелевантна; пограничные случаи – «не уверен».",
+  "description": "Computer vision and large language models: vision-language models, multimodal LLMs, visual reasoning and image understanding, efficient training and inference of LLMs.",
+  "keywords": [
+    "vision-language",
+    "multimodal",
+    "image",
+    "llm",
+    "visual reasoning",
+    "vlm",
+    "efficient inference"
+  ],
+  "favorites": [],
+  "favorite_papers": []
+}

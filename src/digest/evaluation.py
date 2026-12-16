@@ -162,3 +162,12 @@ def digest_summary(sent: pd.DataFrame, days: list[str]) -> pd.DataFrame:
             "есть релевантная": bool((part["label"] == 1).any()),
         }
     return pd.DataFrame(rows).T
+
+
+def write_pool_sample(missing: pd.DataFrame, path: Path) -> int:
+    columns = [c for c in ("id", "day", "primary_category", "title", "abstract") if c in missing]
+    fresh = missing[columns]
+    if Path(path).exists():
+        fresh = pd.concat([pd.read_csv(path, dtype={"id": str}), fresh]).drop_duplicates("id")
+    fresh.to_csv(path, index=False, lineterminator="\n")
+    return len(fresh)

@@ -1,0 +1,13 @@
+.git
+.venv
+.env
+.pg
+data
+notebooks
+reports
+docs
+tests
+loadtest
+**/__pycache__
+.ruff_cache
+.pytest_cache
